@@ -1618,10 +1618,6 @@ body.sc-dragging,body.sc-dragging *{cursor:grabbing !important;user-select:none}
 .sc-fi.tiny{width:42px;text-align:center}
 .sc-fi:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 2px var(--infobg)}
 .sc-fi.has{border-color:var(--accent);background:var(--infobg)}
-.sc-fpills{display:flex;flex-wrap:wrap;gap:4px}
-.sc-fp{height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:500 11.5px 'Inter',sans-serif;color:var(--muted);cursor:pointer}
-.sc-fp:hover{color:var(--ink)}
-.sc-fp.on{background:var(--infobg);border-color:var(--accent);color:var(--accent);font-weight:600}
 .sc-fsw{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);cursor:pointer}
 .sc-fadd{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px;padding:8px 6px;border:1px dashed var(--line);border-radius:9px;background:none;font:600 12.5px 'Inter',sans-serif;color:var(--accent);cursor:pointer;text-align:left}
 .sc-fadd:hover{background:var(--infobg);border-style:solid;border-color:var(--accent)}
@@ -1682,8 +1678,9 @@ body.sc-dragging,body.sc-dragging *{cursor:grabbing !important;user-select:none}
 
 /* 1.8.18 (his wish 28-11-2026): My lists — "+ Add ticker" shows only when the mouse is on its section (it keeps its place, so nothing jumps);
    the section names in the same handwriting font as the quotes in the top bar */
-.sc-block .sc-addin{opacity:0;transition:opacity .15s}
-.sc-block:hover .sc-addin,.sc-addin:focus,.sc-addin:not(:placeholder-shown){opacity:1}
+.sc-block .sc-addin{opacity:0;transition:opacity .15s;height:20px;margin:1px 10px 2px;font-size:12px}
+/* 1.8.19 (his wish 28-11-2026): half the space; the box shows only when the mouse is on its own empty space */
+.sc-block .sc-addin:hover,.sc-addin:focus,.sc-addin:not(:placeholder-shown){opacity:1}
 .sc-sec2 .sc-sect{font-family:'Caveat',cursive;font-weight:500;font-size:18px;letter-spacing:0;text-transform:none;color:#3C5E8C;line-height:1.2;padding-right:4px;flex:0 1 auto}
 @media (hover:none){.sc-block .sc-addin{opacity:1}}
 .sc-connsteps{margin:4px 0 6px;padding-left:18px;display:grid;gap:2px}
@@ -1697,3 +1694,15 @@ body.sc-dragging,body.sc-dragging *{cursor:grabbing !important;user-select:none}
 .sc-warnline{color:var(--warn)}
 .sc-alt{display:grid;gap:8px}
 .sc-choice .linkish{justify-self:start}
+/* 1.8.19 (his choice 28-11-2026): 10 status colours, one per status */
+.c-purple{--sc:#6E5A9E}.c-teal{--sc:#2A8A8A}.c-pink{--sc:#B5537F}.c-yellow{--sc:#D9B21C}.c-black{--sc:#2B3340}
+.sc-menu .sc-mi:disabled{opacity:.45;cursor:default}
+.sc-swatches{display:flex;gap:8px;flex-wrap:wrap;padding:2px 0}
+.sc-swc{width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:var(--sc);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.sc-swc.on{box-shadow:0 0 0 2px var(--ink)}
+.sc-swc:disabled{opacity:.22;cursor:not-allowed}
+/* 1.8.19 filter: a list column is one dropdown; wider, two columns */
+.sc-fsel{height:28px;max-width:100%;min-width:160px;border:1px solid var(--field);border-radius:8px;padding:0 8px;background:var(--panel);font:500 12.5px 'Inter',sans-serif;color:var(--ink);cursor:pointer}
+.sc-fsel.has{border-color:var(--accent);background:var(--infobg)}
+.sc-fpop.wide{width:840px}
+.sc-fpop.wide .sc-frows{display:grid;grid-template-columns:1fr 1fr;column-gap:28px}

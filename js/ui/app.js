@@ -2,7 +2,7 @@
 import { quoteFor } from './quotes.js';
 import { checkReminders } from './reminders.js';
 import { h, clear, dialog, para, toast, dmy, download, priceTxt } from './dom.js';
-import { emptyState, checkFile, migrate, needsUpdateBackup, APP_VERSION } from '../model.js';
+import { emptyState, checkFile, migrate, needsUpdateBackup, APP_VERSION, takeMigrateNotes } from '../model.js';
 import { Store } from '../store.js';
 import { Saver } from '../saver.js';
 import { MemoryStorage, DriveStorage, backupsToDelete, excelCopyDue } from '../storage.js';
@@ -119,6 +119,7 @@ async function openStorage(storage) {
     }
     if (!ctx.readOnly) await storage.acquireLock();
     start(state, !raw);
+    { const n = takeMigrateNotes(); if (n) toast(n, null, null, 12000); } // 1.8.19: status colours made unique
     // review fix 2026-11-09: save the upgraded file once, so the "before update" backup is not made again at every opening
     if (raw && needsUpdateBackup(raw) && !ctx.readOnly) ctx.saver.markDirty({ now: true });
   } catch (e) { welcome(e.auth ? e.message : 'Could not open your data: ' + e.message); }
@@ -177,7 +178,7 @@ async function takeOver() {
   try {
     const { data: raw } = await ctx.storage.open(); // refresh version
     // 1.8.13: the same checks and backup as opening (a newer file is refused, the window stays read-only)
-    if (raw) { if (!(await checkAndBackup(ctx.storage, raw))) return; ctx.store.replace(migrate(raw)); }
+    if (raw) { if (!(await checkAndBackup(ctx.storage, raw))) return; ctx.store.replace(migrate(raw)); const n = takeMigrateNotes(); if (n) toast(n, null, null, 12000); }
     await ctx.storage.acquireLock(); ctx.readOnly = false; ctx.saver.readOnly = false; setBanner(null); startTimers(); draw();
     if (raw && needsUpdateBackup(raw)) ctx.saver.markDirty({ now: true }); // save the upgraded file once, as after opening
   } catch (e) { toast('Could not take over: ' + e.message); }

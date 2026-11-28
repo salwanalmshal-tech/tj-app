@@ -2,7 +2,7 @@ import * as D from './decimal.js';
 // Data model, defaults and settings for the Trade Journal data file (one JSON file in Google Drive).
 // Raise APP_VERSION with EVERY release that goes live: the first time a new version opens the data file,
 // a "before update" backup is made (B5).
-export const APP_VERSION = '1.8.18'; // 1.8.13 (24-11-2026) = the first version after the restart of the project. 1.8.12 is the last version before it (rollback point).
+export const APP_VERSION = '1.8.19'; // 1.8.13 (24-11-2026) = the first version after the restart of the project. 1.8.12 is the last version before it (rollback point).
 export const SCHEMA = 1;
 
 export function defaultSettings() {
@@ -48,7 +48,7 @@ export function exampleReports() {
 
 export function emptyState(now = new Date().toISOString()) {
   return {
-    meta: { app: 'trade-journal', schema: SCHEMA, version: APP_VERSION, createdAt: now, savedAt: null, envelope: null, scans1817: true },
+    meta: { app: 'trade-journal', schema: SCHEMA, version: APP_VERSION, createdAt: now, savedAt: null, envelope: null, scans1817: true, status1819: true },
     counters: { trade: 0, seq: 0, id: 0 },
     settings: defaultSettings(),
     capital: { start: null, flows: [] },
@@ -67,7 +67,7 @@ export function emptyState(now = new Date().toISOString()) {
 export function emptyScans() { return { runs: [], marks: {}, showCols: null, lists: [], folders: [], fold: {}, compares: [], keyCols: null, fvScreens: [], statuses: defaultStatuses(), order: [], own: {} }; }
 // 1.8.17 (his choice 25-11-2026): his own statuses, each with a colour. The first three keep the old ids, so every old mark stays valid.
 // rej = the Rejected kind: asks for a reason, hidden from scans and lists, kept "almost for ever".
-export const STATUS_COLORS = ['blue', 'green', 'amber', 'red', 'grey'];
+export const STATUS_COLORS = ['blue', 'green', 'amber', 'red', 'grey', 'purple', 'teal', 'pink', 'yellow', 'black'];
 export function defaultStatuses() { return [{ id: 'watch', name: 'Watching', color: 'blue' }, { id: 'near', name: 'Near buy', color: 'green' }, { id: 'rej', name: 'Rejected', color: 'red', rej: true }]; } // 1.8.10: his Finviz screeners (filters only, never the key) // 1.8.2: saved comparisons, key values under the chart
 // 1.8.0: the reject reason chips he starts with (his choice A); he adds, renames and archives them in Lists
 // 1.8.17 (his choice 25-11-2026): the chips are No character, Weak volume, Low RS; the old starting four are archived (kept on old marks)
@@ -174,8 +174,12 @@ function settingProblems(s, out) {
   for (const k of Object.keys(def)) { if (typeof def[k] === 'string' && Number.isNaN(Number(def[k])) && def[k] !== '') { if (s[k] !== undefined && typeof s[k] !== 'string') out.push(`Setting ${k} is not a text`); continue; } walk(s[k], def[k], k); }
 }
 
+// Notes from the last migrate() that he should see when the file opens (1.8.19); the app shows them once and empties the list.
+export const MIGRATE_NOTES = [];
+export function takeMigrateNotes() { const t = MIGRATE_NOTES.join(' '); MIGRATE_NOTES.length = 0; return t; }
 // Migration hook: each future structure change is one step. Returns the (possibly upgraded) data.
 export function migrate(data) {
+  MIGRATE_NOTES.length = 0; // the notes always belong to the last file migrated
   const out = structuredClone(data);
   const base = emptyState();
   for (const k of Object.keys(base)) if (out[k] === undefined) out[k] = base[k];
@@ -191,6 +195,22 @@ export function migrate(data) {
     if (loose.length) { let f = sc.folders.find((x) => x.name === 'My list'); if (!f) { let id; do { id = nextId(out, 'sf'); } while (sc.folders.some((x) => x.id === id) || sc.lists.some((x) => x.id === id)); f = { id, name: 'My list' }; sc.folders.unshift(f); } for (const l of loose) l.folder = f.id; }
     if (Array.isArray(out.rejects)) rejects1817(out.rejects);
     out.meta.scans1817 = true;
+  }
+  // 1.8.19 (his rule 28-11-2026): each colour belongs to one status. A status whose colour is already used by one above it
+  // (or not a known colour) gets the first free colour; the change is told to him when the file opens (MIGRATE_NOTES).
+  // Checked at every opening (review 28-11-2026: an older version could bring doubles back); nothing changes when all is fine.
+  if (out.scans && typeof out.scans === 'object') {
+    const L = Array.isArray(out.scans.statuses) ? out.scans.statuses : []; const used = new Set();
+    for (const x of L) {
+      if (!x || typeof x !== 'object') continue;
+      if (STATUS_COLORS.includes(x.color) && !used.has(x.color)) { used.add(x.color); continue; }
+      const free = STATUS_COLORS.find((c) => !used.has(c) && !L.some((y) => y && y !== x && y.color === c));
+      if (!free) continue; // more than 10 statuses: the rest keep their colour
+      const by = STATUS_COLORS.includes(x.color) ? L.find((y) => y && y !== x && y.color === x.color) : null; const cap = (c) => c[0].toUpperCase() + c.slice(1);
+      MIGRATE_NOTES.push(`${String(x.name)} is now ${cap(free)}` + (by ? `, because ${cap(x.color)} is used by ${String(by.name)}.` : '.'));
+      x.color = free; used.add(free);
+    }
+    out.meta.status1819 = true;
   }
   // 1.7.0: a journal from before the Reports page gets the 3 example reports once (never again after he deletes them)
   if (!out.meta.reportsSeeded) { if (!Array.isArray(out.reports) || !out.reports.length) out.reports = exampleReports(); out.meta.reportsSeeded = true; }

@@ -339,8 +339,10 @@ export function deleteTrade(st, id) {
 }
 export function restoreFromTrash(st, index) {
   const e = st.trash[index]; if (!e) return err('Not found.');
-  const back = { trade: () => st.trades.push(e.item), dividend: () => st.dividends.push(e.item), flow: () => st.capital.flows.push(e.item), rejects: () => st.rejects.push(e.item), scanRun: () => { st.scans ??= { runs: [], marks: {}, showCols: null }; st.scans.runs.push(e.item); }, scanCompare: () => { const sc = scansOf(st); sc.compares ??= []; if (sc.compares.some((c) => same(c.name, e.item.name))) return false; sc.compares.push(e.item); }, scanner: () => { const sc = scansOf(st); if (sc.runs.some((r) => r.scanner === e.item.scanner)) return false; sc.runs.push(...e.item.runs); }, scanList: () => { const sc = scansOf(st); if (!sc.folders.some((f) => f.id === e.item.folder)) { if (!sc.folders.length) sc.folders.push({ id: nextId(st, 'sf'), name: 'My list' }); e.item.folder = sc.folders[0].id; } if (sc.lists.some((l) => l.folder === e.item.folder && same(l.name, e.item.name))) return false; sc.lists.push(e.item); }, scanStatus: () => { const L = statusList(st); if (L.some((x) => x.id === e.item.status.id || same(x.name, e.item.status.name))) return false; L.splice(Math.min(e.item.index, L.length), 0, e.item.status); for (const [t, m] of Object.entries(e.item.marks || {})) if (!st.scans.marks[t]) st.scans.marks[t] = m; }, scanFolder: () => { const sc = scansOf(st); if (sc.folders.some((f) => same(f.name, e.item.folder.name))) return false; sc.folders.push(e.item.folder); sc.lists.push(...e.item.lists); }, stocks: () => st.stocks.push(e.item), setups: () => st.setups.push(e.item), errors: () => st.errors.push(e.item), sales: () => { const t = tradeById(st, e.item.tradeId); if (!t) return false; t.sales.push(...e.item.sales); } };
+  const back = { trade: () => st.trades.push(e.item), dividend: () => st.dividends.push(e.item), flow: () => st.capital.flows.push(e.item), rejects: () => st.rejects.push(e.item), scanRun: () => { st.scans ??= { runs: [], marks: {}, showCols: null }; st.scans.runs.push(e.item); }, scanCompare: () => { const sc = scansOf(st); sc.compares ??= []; if (sc.compares.some((c) => same(c.name, e.item.name))) return false; sc.compares.push(e.item); }, scanner: () => { const sc = scansOf(st); if (sc.runs.some((r) => r.scanner === e.item.scanner)) return false; sc.runs.push(...e.item.runs); }, scanList: () => { const sc = scansOf(st); if (!sc.folders.some((f) => f.id === e.item.folder)) { if (!sc.folders.length) sc.folders.push({ id: nextId(st, 'sf'), name: 'My list' }); e.item.folder = sc.folders[0].id; } if (sc.lists.some((l) => l.folder === e.item.folder && same(l.name, e.item.name))) return false; sc.lists.push(e.item); }, scanStatus: () => { const L = statusList(st); if (L.some((x) => x.id === e.item.status.id || same(x.name, e.item.status.name))) return false; const x = e.item.status; const free = freeColors(L); if (!free.includes(x.color)) { const by = L.find((y) => y.color === x.color); note = `${x.name} came back as ${colorName(free[0])}` + (by ? `, because ${colorName(x.color)} is used by ${by.name}.` : '.'); x.color = free[0]; } L.splice(Math.min(e.item.index, L.length), 0, e.item.status); for (const [t, m] of Object.entries(e.item.marks || {})) if (!st.scans.marks[t]) st.scans.marks[t] = m; }, scanFolder: () => { const sc = scansOf(st); if (sc.folders.some((f) => same(f.name, e.item.folder.name))) return false; sc.folders.push(e.item.folder); sc.lists.push(...e.item.lists); }, stocks: () => st.stocks.push(e.item), setups: () => st.setups.push(e.item), errors: () => st.errors.push(e.item), sales: () => { const t = tradeById(st, e.item.tradeId); if (!t) return false; t.sales.push(...e.item.sales); } };
   if (!back[e.kind]) return err('This item cannot be restored.');
+  let note = null; // 1.8.19: a status that comes back with another colour says so
+  if (e.kind === 'scanStatus' && !freeColors(statusList(st)).length) return err(FULL_COLORS);
   // review fix 2026-11-09: the same checks as everywhere else, before anything comes back
   const nameKey = { stocks: 'symbol', setups: 'name', errors: 'name', rejects: 'name' }[e.kind];
   if (nameKey && st[e.kind].some((x) => String(x[nameKey]).toUpperCase() === String(e.item[nameKey]).toUpperCase())) return err(`“${e.item[nameKey]}” is already in the list again, so the deleted one cannot come back.`);
@@ -349,7 +351,7 @@ export function restoreFromTrash(st, index) {
   if (e.kind === 'sales') { const t = tradeById(st, e.item.tradeId); if (t && C.quantityProblems({ ...t, sales: [...t.sales, ...e.item.sales] }).length) return err(`${symbolOf(st, t)} ${t.id}: the restored sales would sell more shares than were bought. Nothing was restored.`); }
   if (e.kind === 'trade' && C.quantityProblems(e.item).length) return err('This trade sells more shares than it bought. Nothing was restored.');
   if (back[e.kind]() === false) return err(['scanner', 'scanList', 'scanFolder', 'scanCompare', 'scanStatus'].includes(e.kind) ? 'Something with the same name exists again, so it cannot come back. Rename that first.' : 'The trade of these sales no longer exists.');
-  st.trash.splice(index, 1); return ok();
+  st.trash.splice(index, 1); return ok(note ? { note } : undefined);
 }
 // 1.8.15 (his choice 25-11-2026): how many days deleted items stay is his setting (1 to 90, starts at 15).
 // A missing or wrong value falls back to 15, so the Trash never empties sooner than he expects.
@@ -548,11 +550,15 @@ export function setScanCols(st, cols) { st.scans ??= { runs: [], marks: {}, show
 
 // ---------- 1.8.17 his own statuses (agreed 25-11-2026): name, colour, order; Rejected (rej) can be renamed/recoloured, not deleted ----------
 const statusList = (st) => { const sc = scansOf(st); if (!Array.isArray(sc.statuses) || !sc.statuses.length) sc.statuses = defaultStatuses(); return sc.statuses; };
-const okColor = (c) => (STATUS_COLORS.includes(c) ? c : 'grey');
-export function addStatus(st, name, color = 'amber') {
+// 1.8.19 (his rule 28-11-2026): 10 colours, each colour belongs to one status, so at most 10 statuses (Rejected included)
+export const FULL_COLORS = 'All 10 colours are used. Delete a status first.';
+const colorName = (c) => c[0].toUpperCase() + c.slice(1);
+export const freeColors = (L, exceptId = null) => STATUS_COLORS.filter((c) => !L.some((x) => x.id !== exceptId && x.color === c));
+export function addStatus(st, name, color = null) {
   const n = cleanName(name, 'status'); if (!n.ok) return n; const L = statusList(st);
   if (L.some((x) => same(x.name, n.data))) return err(`A status called “${n.data}” already exists.`);
-  const s = { id: nextId(st, 'ss'), name: n.data, color: okColor(color) }; const ri = L.findIndex((x) => x.rej);
+  const free = freeColors(L); if (!free.length) return err(FULL_COLORS);
+  const s = { id: nextId(st, 'ss'), name: n.data, color: free.includes(color) ? color : free[0] }; const ri = L.findIndex((x) => x.rej);
   if (ri < 0) L.push(s); else L.splice(ri, 0, s); return ok(s); // new statuses go above Rejected
 }
 export function renameStatus(st, id, name) {
@@ -560,7 +566,11 @@ export function renameStatus(st, id, name) {
   if (L.some((x) => x.id !== id && same(x.name, n.data))) return err(`A status called “${n.data}” already exists.`);
   s.name = n.data; return ok();
 }
-export function setStatusColor(st, id, color) { const s = statusList(st).find((x) => x.id === id); if (!s) return err('Not found.'); if (!STATUS_COLORS.includes(color)) return err('Unknown colour.'); s.color = color; return ok(); }
+export function setStatusColor(st, id, color) {
+  const L = statusList(st); const s = L.find((x) => x.id === id); if (!s) return err('Not found.'); if (!STATUS_COLORS.includes(color)) return err('Unknown colour.');
+  const by = L.find((x) => x.id !== id && x.color === color); if (by) return err(`${colorName(color)} is used by ${by.name}.`);
+  s.color = color; return ok();
+}
 export function moveStatus(st, id, to) { const L = statusList(st); const i = L.findIndex((x) => x.id === id); if (i < 0) return err('Not found.'); const [x] = L.splice(i, 1); L.splice(Math.max(0, Math.min(L.length, to)), 0, x); return ok(); }
 // deleting a status takes it off its stocks too; the Trash can bring both back
 export function deleteStatus(st, id) {

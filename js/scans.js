@@ -197,7 +197,7 @@ export function colKinds(rows, cols) {
   const out = {};
   for (const c of cols) {
     const vals = rows.map((r) => r.vals?.[c]).filter(has); const nums = vals.filter((v) => numOf(v) !== null).length;
-    out[c] = vals.length && nums >= vals.length * 0.6 ? { kind: 'num' } : { kind: 'text', options: [...new Set(vals.map((v) => String(v).trim()))].sort().slice(0, 60) };
+    out[c] = !vals.length || nums >= vals.length * 0.6 ? { kind: 'num' } : { kind: 'text', options: [...new Set(vals.map((v) => String(v).trim()))].sort().slice(0, 60) };
   }
   return out;
 }

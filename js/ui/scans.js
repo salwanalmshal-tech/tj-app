@@ -28,7 +28,9 @@ const menuHidden = () => { try { return localStorage.getItem('tj-scans-nomenu') 
 // 1.8.10: his Finviz Elite chart page (daily, his 1h1v layout, his screener in the sidebar); only the ticker changes. Finviz writes BRK.B as BRK-B.
 const fvUrl = (r) => 'https://elite.finviz.com/charts?t=' + encodeURIComponent(SC.finvizTicker(r.t)) + '&p=d&l=1h1v&sidebar=screener&screener=154772492'; // 154772492 = his W1-1M screen
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const COLOR_NAME = { blue: 'Blue', green: 'Green', amber: 'Amber', red: 'Red', grey: 'Grey' };
+const COLOR_NAME = { blue: 'Blue', green: 'Green', amber: 'Amber', red: 'Red', grey: 'Grey', purple: 'Purple', teal: 'Teal', pink: 'Pink', yellow: 'Yellow', black: 'Black' };
+// each colour belongs to one status (his rule 28-11-2026): who uses a colour
+const colorUser = (st, c, except) => SC.statusesOf(st).find((x) => x.color === c && x.id !== except);
 const dot = (color) => h('i', { class: 'sc-dot c-' + (STATUS_COLORS.includes(color) ? color : 'grey'), 'aria-hidden': 'true' });
 
 // ---------------------------------------------------------------- keys and paste (only on the Scans tab)
@@ -145,7 +147,9 @@ function keysHelp() {
 
 // ---------------------------------------------------------------- small pop-up menu (items: {label, fn, on, cls, color, head, right})
 let MENU_EL = null;
-function closeMenu() { MENU_EL?.remove(); MENU_EL = null; document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', escKey, true); window.removeEventListener('scroll', closeMenu, true); }
+function closeMenu() { MENU_EL?.remove(); MENU_EL = null; document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', escKey, true); window.removeEventListener('scroll', scrollClose, true); }
+// 28-11-2026 fix: scrolling inside the menu (the Columns list) no longer closes it
+const scrollClose = (e) => { if (MENU_EL && e.target instanceof Node && MENU_EL.contains(e.target)) return; closeMenu(); };
 const outside = (e) => { if (MENU_EL && !MENU_EL.contains(e.target)) closeMenu(); };
 const escKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); } };
 // onOrder (his wish 28-11-2026): the items that have an id can be dragged by their ⋮⋮ grip into a new order; onOrder(ids) saves it
@@ -174,7 +178,7 @@ function popMenu(anchor, label, items, onOrder = null) {
   const top = b.bottom + 4 + m.height > innerHeight - 8 ? Math.max(8, b.top - m.height - 4) : b.bottom + 4;
   Object.assign(MENU_EL.style, { left: left + 'px', top: top + 'px' });
   MENU_EL.querySelector('.sc-mi')?.focus();
-  setTimeout(() => { document.addEventListener('mousedown', outside, true); document.addEventListener('keydown', escKey, true); window.addEventListener('scroll', closeMenu, true); }, 0);
+  setTimeout(() => { document.addEventListener('mousedown', outside, true); document.addEventListener('keydown', escKey, true); window.addEventListener('scroll', scrollClose, true); }, 0);
 }
 // a menu with its own content (stock menu, Status ▾, Columns); keepPos = redraw it in the same place (pages inside one menu)
 function openPop(anchor, label, build, keepPos = false) {
@@ -184,7 +188,7 @@ function openPop(anchor, label, build, keepPos = false) {
   if (old && old.l) Object.assign(MENU_EL.style, { left: old.l, top: old.t, animation: 'none' });
   else { const b = anchor.getBoundingClientRect(); const m = MENU_EL.getBoundingClientRect();
     Object.assign(MENU_EL.style, { left: Math.max(8, Math.min(b.right - m.width, innerWidth - m.width - 8)) + 'px', top: (b.bottom + 4 + m.height > innerHeight - 8 ? Math.max(8, b.top - m.height - 4) : b.bottom + 4) + 'px' }); }
-  setTimeout(() => { document.addEventListener('mousedown', outside, true); document.addEventListener('keydown', escKey, true); window.addEventListener('scroll', closeMenu, true); }, 0);
+  setTimeout(() => { document.addEventListener('mousedown', outside, true); document.addEventListener('keydown', escKey, true); window.addEventListener('scroll', scrollClose, true); }, 0);
 }
 
 // ---------------------------------------------------------------- drag and drop (1.8.17: the same feel as the Open positions cards)
@@ -276,7 +280,14 @@ const TABS0 = ['scans', 'compare', 'lists', 'status'];
 const TABN = { scans: 'Scans', compare: 'Compare', lists: 'My lists', status: 'Status' };
 const scannerNames = (st) => scanKeys(st).filter((k) => k.startsWith('S:')).map((k) => k.slice(2));
 const shortName = (n) => (String(n).includes('-') ? String(n).split('-')[0].trim() : String(n)).slice(0, 14); // "W1-1M" → "W1" (his wish: short names in Compare)
+// 28-11-2026 fix: when two scanners of one comparison get the same short name (W1-1M, W1-6M → W1), show the full names
+const shortIn = (runs, n) => (runs.some((y) => y.scanner !== n && shortName(y.scanner) === shortName(n)) ? String(n) : shortName(n));
 function curScanner(st) { const L = scannerNames(st); return L.includes(V.pick.scans) ? V.pick.scans : L[0] || null; }
+// his wish 28-11-2026: no comparison yet → one clear button in the middle, the same in Chart and Table view
+function noCompare(ctx, st) {
+  const can = SC.runsByScanner(st).length >= 2;
+  return h('div', { class: 'empty' }, h('b', null, 'No comparisons yet'), can ? (ctx.readOnly ? null : h('button', { type: 'button', class: 'btn pri', style: { marginTop: '8px' }, onClick: () => compareDialog(ctx, null) }, '+ New comparison')) : h('span', null, 'You need scans from 2 scanners first.'));
+}
 // comparisons in his order (the C: keys of scans.order, like the scanners; review 28-11-2026)
 function comparesInOrder(st) { const by = new Map((st.scans.compares || []).map((c) => [c.id, c])); return scanKeys(st).filter((k) => k.startsWith('C:')).map((k) => by.get(k.slice(2))).filter(Boolean); }
 function curCompare(st) { const L = comparesInOrder(st); return L.find((c) => c.id === V.pick.compare) || L[0] || null; }
@@ -310,7 +321,7 @@ function sectionsOf(st) {
 export function render(ctx) {
   CTX = ctx; const st = ctx.store.state; const today = ctx.today(); const sc = st.scans;
   restore();
-  for (const id of [...V.stHide]) if (id !== 'none' && !SC.statusOf(st, id)) V.stHide.delete(id);
+  for (const id of [...V.stHide]) if (id === 'none' || !SC.statusOf(st, id)) V.stHide.delete(id);
   document.body.classList.toggle('tj-nomenu', menuHidden());
   const anything = sc.runs.length || (sc.lists || []).length || (sc.folders || []).length || Object.keys(sc.marks || {}).length;
   if (!anything) return h('div', { class: 'scans' }, h('header', { class: 'pg-head sc-head' }, h('div', null, h('div', { class: 'eyebrow' }, 'Trade'), h('h1', null, 'Scans')),
@@ -431,7 +442,7 @@ function pickHead(ctx, st, built) {
     const counts = {}; for (const m of Object.values(st.scans.marks || {})) counts[m.st] = (counts[m.st] || 0) + 1;
     left = pick(h('span', { class: 'sc-stname c-' + s.color }, dot(s.color), s.name), SC.statusesOf(st).map((x) => ({ id: x.id, name: x.name, color: x.color, n: counts[x.id] || 0 })), s.id, (x) => { V.pick.status = x; V.sel = null; remember(); ctx.redraw(); }, 'Choose the status', null,
       (d, ids) => { ids.forEach((id, i) => { A.moveStatus(d, id, i); }); return { ok: true }; });
-    icons = [icon('●', 'Colour', (el) => popMenu(el, 'Colour', STATUS_COLORS.map((c) => ({ label: COLOR_NAME[c], color: c, on: s.color === c, fn: () => { const r = ctx.act((d) => A.setStatusColor(d, s.id, c), { label: 'colour', now: true }); if (!r.ok) toast(r.error); ctx.redraw(); } }))), 'col c-' + s.color),
+    icons = [icon('●', 'Colour', (el) => popMenu(el, 'Colour', [...STATUS_COLORS.filter((c) => !colorUser(st, c, s.id)), ...STATUS_COLORS.filter((c) => colorUser(st, c, s.id))].map((c) => { const u = colorUser(st, c, s.id); return { label: COLOR_NAME[c], color: c, on: s.color === c, disabled: !!u, right: u ? u.name : '', fn: () => { const r = ctx.act((d) => A.setStatusColor(d, s.id, c), { label: 'colour', now: true }); if (!r.ok) toast(r.error); ctx.redraw(); } }; })), 'col c-' + s.color),
       icon('✎', 'Rename', (el) => renameInline(ctx, el, s.name, (d, x) => A.renameStatus(d, s.id, x))), s.rej ? null : icon('🗑', 'Delete', () => deleteStatusDialog(ctx, s), 'del'), icon('+', 'New status', () => newStatusDialog(ctx))];
   }
   // the count line: N stocks · N new · N dropped (a click shows only those; again shows all)
@@ -464,14 +475,14 @@ function panel(ctx, st, built, flat, info, today) {
   const ro = ctx.readOnly;
   const p = h('section', { class: 'card sc-list sc-panel', style: { flexBasis: V.pw + 'px' } }, tabsBar(ctx));
   const empty = (b1, b2) => h('div', { class: 'empty' }, h('b', null, b1), h('span', null, b2));
-  if (V.tab === 'compare' && !built.length) { p.append(h('div', { class: 'sc-phead2' }, h('span', { class: 'spacer' }), ro ? null : h('button', { type: 'button', class: 'sc-hi', 'aria-label': 'New comparison', 'data-tip': 'New comparison', onClick: () => compareDialog(ctx, null) }, '+')), empty('No comparisons yet', SC.runsByScanner(st).length >= 2 ? 'Click + to compare 2 or more scanners.' : 'You need scans from 2 scanners first.')); return p; }
+  if (V.tab === 'compare' && !built.length) { p.append(noCompare(ctx, st)); return p; }
   if (V.tab === 'scans' && !built.length) { p.append(h('div', { class: 'sc-phead2' }, h('span', { class: 'spacer' }), ro ? null : h('button', { type: 'button', class: 'sc-hi', 'aria-label': 'Add', 'data-tip': 'Add', onClick: (e) => addMenu(ctx, e.currentTarget) }, '+')), empty('No scanners yet', 'Click ⟳ Finviz, or paste a scan with Ctrl + V.')); return p; }
   if (V.tab === 'lists' && !currentList(st)) { p.append(h('div', { class: 'sc-phead2' }, h('span', { class: 'spacer' }), ro ? null : h('button', { type: 'button', class: 'sc-hi', 'aria-label': 'New list', 'data-tip': 'New list', onClick: () => newListDialog(ctx) }, '+')), empty('No lists yet', 'Click + to make your first list and its sections.')); return p; }
   p.append(pickHead(ctx, st, built));
   // Status ▾ · Select · Finviz ↗ (shown when the mouse is on the head; kept while Select is on or some statuses are hidden)
   const ticked = flat.filter((x) => V.ticked.has(x.r.t)).map((x) => x.r.t);
   const tickers = SC.finvizTickers(V.selMode ? ticked : flat.map((x) => x.r.t));
-  const nHid = V.stHide.size; const nAll = SC.statusesOf(st).length + 1;
+  const nHid = V.stHide.size; const nAll = SC.statusesOf(st).length;
   p.append(h('div', { class: 'sc-subrow' + (V.selMode || nHid ? ' keep' : '') }, h('span', { class: 'spacer' }),
     V.tab !== 'status' ? h('button', { type: 'button', class: 'sc-qp' + (nHid ? ' on' : ''), 'aria-haspopup': 'menu', 'data-tip': 'Show stocks by status', onClick: (e) => { e.stopPropagation(); statusShowMenu(ctx, e.currentTarget); } }, nHid ? `Status · ${nAll - nHid} of ${nAll}` : 'Status', h('span', { class: 'sc-car', 'aria-hidden': 'true' }, '▾')) : null,
     h('button', { type: 'button', class: 'sc-qp' + (V.selMode ? ' on' : ''), 'data-tip': 'Tick stocks to open only those in Finviz', onClick: () => { V.selMode = !V.selMode; V.ticked = new Set(); ctx.redraw(); } }, V.selMode ? 'Done' : 'Select'),
@@ -538,7 +549,7 @@ function stockRow(ctx, st, r, s, info, zone) {
   const m = r.mark; const ss = m ? SC.statusOf(st, m.st) : null; const x = info.get(r.t);
   const on = V.sel?.key === s.key && V.sel?.t === r.t; const v = s.v;
   let inTag = null;
-  if (s.kind === 'compare' && r.hits && (V.part[s.cmp.id] || 'inall') !== 'inall') { const names = v.runs.filter((_, i) => r.hits[i]).map((y) => y.scanner); inTag = h('span', { class: 'sc-tag in', 'data-tip': 'In ' + names.join(', ') }, names.map(shortName).join(' · ')); }
+  if (s.kind === 'compare' && r.hits && (V.part[s.cmp.id] || 'inall') !== 'inall') { const names = v.runs.filter((_, i) => r.hits[i]).map((y) => y.scanner); inTag = h('span', { class: 'sc-tag in', 'data-tip': 'In ' + names.join(', ') }, names.map((x) => shortIn(v.runs, x)).join(' · ')); }
   const el = h('div', { class: 'sc-li sc-row1' + (on ? ' on' : '') + (r.rej ? ' rej' : ''), role: 'option', 'aria-selected': String(on), 'data-t': r.t,
     onClick: (e) => { if (e.target.closest('input')) return; if (V.selMode) { tick(ctx, r.t); return; } V.sel = { t: r.t, key: s.key }; remember(); ctx.redraw(); } },
     V.selMode ? h('input', { type: 'checkbox', class: 'sc-ck', 'aria-label': 'Tick ' + r.t, checked: V.ticked.has(r.t), onClick: (e) => e.stopPropagation(), onChange: () => tick(ctx, r.t) }) : null,
@@ -578,7 +589,7 @@ function statusShowMenu(ctx, anchor) {
   openPop(anchor, 'Show by status', (m) => {
     m.classList.add('sc-smenu');
     m.append(h('div', { class: 'sc-smh' }, h('b', null, 'Show'), h('span', { class: 'spacer' }), V.stHide.size ? h('button', { type: 'button', class: 'linkish', onClick: () => { V.stHide.clear(); ctx.redraw(); statusShowMenu(ctx, document.querySelector('.sc-subrow .sc-qp') || anchor); } }, 'Show all') : null));
-    m.append(h('div', { class: 'sc-pills' }, [...SC.statusesOf(st).map((x) => [x.id, x.name, x.color]), ['none', 'No status', 'none']].map(([id, n, col]) => {
+    m.append(h('div', { class: 'sc-pills' }, SC.statusesOf(st).map((x) => [x.id, x.name, x.color]).map(([id, n, col]) => { // his wish 28-11-2026: no "No status" pill (stocks without a status always show)
       const on = !V.stHide.has(id);
       return h('button', { type: 'button', class: 'sc-pill c-' + col + (on ? ' on' : ''), 'aria-pressed': String(on), onClick: () => { if (on) V.stHide.add(id); else V.stHide.delete(id); ctx.redraw(); statusShowMenu(ctx, document.querySelector('.sc-subrow .sc-qp') || anchor); } }, id !== 'none' ? dot(col) : null, n);
     })));
@@ -636,19 +647,19 @@ function keyColsDialog(ctx, cols, shown) {
 // ---------------------------------------------------------------- Table view: the same head, the same picks
 function tablePanel(ctx, st, built, cur, info, today) {
   const wrap = h('section', { class: 'card sc-mid sc-tbl' });
-  if (!built.length) { wrap.append(tabsBar(ctx), h('div', { class: 'empty' }, h('b', null, 'Nothing to show'), h('span', null, V.tab === 'compare' ? 'Click + in Chart view to make a comparison.' : V.tab === 'lists' ? 'Make a list first.' : 'Get a scan first.'))); return wrap; }
+  if (!built.length) { wrap.append(tabsBar(ctx), V.tab === 'compare' ? noCompare(ctx, st) : h('div', { class: 'empty' }, h('b', null, 'Nothing to show'), h('span', null, V.tab === 'lists' ? 'Make a list first.' : 'Get a scan first.'))); return wrap; }
   const cols = SC.filterableCols([...new Set(built.flatMap((b) => (b.s.open ? b.s.v.cols : [])))]); const shown = shownCols(st, cols);
   const isCmp = V.tab === 'compare' && built[0]; const part = isCmp ? (V.part[built[0].s.cmp.id] || 'inall') : null; const v0 = built[0].s.v;
   const head = pickHead(ctx, st, built);
   const flat = built.flatMap((b) => b.rows.map((r) => ({ r, key: b.s.key, s: b.s })));
   const tickers = SC.finvizTickers(V.selMode ? flat.filter((x) => V.ticked.has(x.r.t)).map((x) => x.r.t) : flat.map((x) => x.r.t));
-  const nHid = V.stHide.size; const nAll = SC.statusesOf(st).length + 1;
+  const nHid = V.stHide.size; const nAll = SC.statusesOf(st).length;
   head.append(...[
     isCmp ? h('div', { class: 'sc-parts2 inline' }, [['inall', 'In all'], ['some', 'In some'], ['one', 'Only one']].filter(([k]) => !(k === 'some' && (v0.N || 0) < 3)).map(([k, l]) => h('button', { type: 'button', class: part === k ? 'on' : '', onClick: () => { V.part[built[0].s.cmp.id] = k; ctx.redraw(); } }, l))) : null,
     h('span', { class: 'sc-ttools' + (V.selMode || nHid ? ' keep' : '') },
       V.tab !== 'status' ? h('button', { type: 'button', class: 'sc-qp' + (nHid ? ' on' : ''), onClick: (e) => { e.stopPropagation(); statusShowMenu(ctx, e.currentTarget); } }, nHid ? `Status · ${nAll - nHid} of ${nAll}` : 'Status', h('span', { class: 'sc-car' }, '▾')) : null,
       h('button', { type: 'button', class: 'sc-qp' + (V.selMode ? ' on' : ''), onClick: () => { V.selMode = !V.selMode; V.ticked = new Set(); ctx.redraw(); } }, V.selMode ? 'Done' : 'Select'),
-      h('button', { type: 'button', class: 'sc-qp', 'aria-haspopup': 'menu', onClick: (e) => { e.stopPropagation(); columnsMenu(ctx, e.currentTarget, cols, shown); } }, 'Columns'),
+      V.tab === 'scans' || V.tab === 'compare' ? h('button', { type: 'button', class: 'sc-qp', 'aria-haspopup': 'menu', onClick: (e) => { e.stopPropagation(); columnsMenu(ctx, e.currentTarget, cols, shown); } }, 'Columns') : null, // his wish 28-11-2026: not in My lists and Status
       tickers.length ? h('a', { class: 'sc-qp', href: SC.finvizListUrl(tickers), target: '_blank', rel: 'noopener' }, 'All in Finviz ↗') : null)].filter(Boolean));
   wrap.append(tabsBar(ctx), head);
   if (V.selMode) wrap.append(selectBar(ctx, st, flat));
@@ -659,7 +670,7 @@ function tablePanel(ctx, st, built, cur, info, today) {
   for (const b of built) {
     if (V.tab === 'lists') tb.append(h('tr', { class: 'sc-tsec' }, h('td', { colspan: String(span) }, b.s.title, h('span', { class: 'sc-cnt' }, String(b.rows.length)))));
     for (const r of b.rows) {
-      const m = r.mark; const ss = m ? SC.statusOf(st, m.st) : null; const names = inCol && r.hits ? b.s.v.runs.filter((_, i) => r.hits[i]).map((y) => shortName(y.scanner)).join(' · ') : '';
+      const m = r.mark; const ss = m ? SC.statusOf(st, m.st) : null; const names = inCol && r.hits ? b.s.v.runs.filter((_, i) => r.hits[i]).map((y) => shortIn(b.s.v.runs, y.scanner)).join(' · ') : '';
       tb.append(h('tr', { class: 'sc-row' + (r.t === cur?.r.t ? ' on' : '') + (r.rej ? ' rej' : ''), onClick: (e) => { if (e.target.closest('button, input')) return; if (V.selMode) { tick(ctx, r.t); return; } V.sel = { t: r.t, key: b.s.key }; ctx.redraw(); }, onDblclick: () => { V.sel = { t: r.t, key: b.s.key }; V.view = 'chart'; remember(); ctx.redraw(); } },
         V.selMode ? h('td', { class: 'sc-tk' }, h('input', { type: 'checkbox', 'aria-label': 'Tick ' + r.t, checked: V.ticked.has(r.t), onChange: () => tick(ctx, r.t) })) : null,
         h('td', null, h('div', { class: 'sc-sym' }, h('span', { class: 'sc-flag c-' + (ss ? ss.color : 'none') }), h('b', null, r.t), r.isNew ? h('span', { class: 'sc-tag new' }, 'New') : null, r.isDropped ? h('span', { class: 'sc-tag drop' }, 'Dropped') : null, ...marks(st, r, info, today))),
@@ -684,6 +695,7 @@ function shownCols(st, cols) {
 // Columns: a switch per column (up to 8 shown; all columns stay saved with each scan)
 function columnsMenu(ctx, anchor, cols, shown) {
   if (!cols.length) return dialog({ title: 'No columns', info: true, body: para('These stocks have no scanner columns. Scans from Finviz or TJ Collect bring every column of your view.', '') });
+  const keepTop = document.querySelector('.sc-cmlist')?.scrollTop || 0;
   openPop(anchor, 'Columns', (m) => {
     m.classList.add('sc-cmenu');
     m.append(h('div', { class: 'sc-smh' }, h('b', null, 'Columns'), h('span', { class: 'spacer' }), h('span', { class: 'note' }, 'up to 8')));
@@ -694,7 +706,7 @@ function columnsMenu(ctx, anchor, cols, shown) {
         onChange: (e) => { const next = e.target.checked ? [...shown, c] : shown.filter((x) => x !== c); if (next.length > 8) { e.target.checked = false; toast('Choose 8 columns at most.'); return; }
           const r = ctx.act((d) => A.setScanCols(d, next), { label: 'scan columns', now: true }); if (!r.ok) { toast(r.error); return; } ctx.redraw(); columnsMenu(ctx, document.querySelector('.sc-ttools .sc-qp[aria-haspopup]') || anchor, cols, next); } }), h('i'))));
     }
-    m.append(list);
+    m.append(list); setTimeout(() => { list.scrollTop = keepTop; }, 0);
   }, true);
 }
 
@@ -717,22 +729,31 @@ function placeFilter() {
   const a = document.querySelector('.sc-fbtn') || FANCHOR; if (!FPOP || !a) return; const r = a.getBoundingClientRect();
   FPOP.style.top = r.bottom + 8 + 'px'; FPOP.style.left = Math.max(8, Math.min(innerWidth - FPOP.offsetWidth - 8, r.right - FPOP.offsetWidth + 40)) + 'px';
 }
-const FIXED = (c) => /^(price|sector)$/i.test(c);
+const FIXED = (c) => /^(price|sector|industry|average volume|market cap)$/i.test(c); // his choice 28-11-2026: always on the main screen
 // values TJ has seen in a column, in all his scans (for "choose" filters)
-function seenValues(st, c) { const out = new Set(); for (const r of st.scans.runs) { const i = (r.cols || []).indexOf(c); if (i < 0) continue; for (const x of r.rows) { const v = String(x.v?.[i] ?? '').trim(); if (v) out.add(v); } } return [...out].sort().slice(0, 60); }
+function seenValues(st, c) { const out = new Set(); for (const r of st.scans.runs) { const i = (r.cols || []).indexOf(c); if (i < 0) continue; for (const x of r.rows) { const v = String(x.v?.[i] ?? '').trim(); if (v) out.add(v); } } return [...out].sort().slice(0, 500); }
+// number or list per column, from all his scans; kept until his scans change (the filter redraws on every key)
+let KINDS = { key: '', v: {} };
+function allKinds(st, all) {
+  const runs = st.scans.runs; const key = runs.length + '|' + runs.reduce((n, r) => n + (r.rows?.length || 0), 0) + '|' + runs.map((r) => r.id ?? r.seq ?? r.date).slice(-3).join(',') + '|' + all.length; // review: a joined Finviz page adds rows
+  if (KINDS.key !== key) KINDS = { key, v: SC.colKinds(runs.flatMap((r) => r.rows.map((x) => ({ vals: Object.fromEntries((r.cols || []).map((c, i) => [c, x.v?.[i]])) }))), all) };
+  return KINDS.v;
+}
 function setF(ctx, patch) { V.f = { ...V.f, ...patch }; ctx.redraw(); }
 function setCol(ctx, c, x) { const cols = { ...V.f.cols }; if (x) cols[c] = x; else delete cols[c]; setF(ctx, { cols }); }
 function fillFilter(ctx) {
   if (!FPOP) return; const st = ctx.store.state; const f = V.f;
   const keepK = document.activeElement && FPOP.contains(document.activeElement) ? document.activeElement.dataset.k : null; const pos = document.activeElement?.selectionStart;
   const all = SC.allScanCols(st); const priceC = all.find((c) => /^price$/i.test(c)); const sectorC = all.find((c) => /^sector$/i.test(c));
-  const kinds = SC.colKinds(LAST.built?.flatMap((b) => b.s.v.rows) || [], all);
+  // his rule 28-11-2026: number or list is decided from all his scans, not only the stocks on screen
+  const kinds = allKinds(st, all);
   const box = (k, val, ph, on, cls = '') => h('input', { class: 'sc-fi ' + cls + (val !== null && val !== undefined && val !== '' ? ' has' : ''), 'data-k': k, value: val ?? '', placeholder: ph, inputmode: cls === 'date' ? null : 'decimal', type: cls === 'date' ? 'date' : 'text', 'aria-label': k, onInput: (e) => on(e.target.value.trim()) });
   const row = (label, ctl, del) => h('div', { class: 'sc-frow2' }, h('div', { class: 'sc-fl' }, label, del ? h('button', { type: 'button', class: 'sc-fdel', 'aria-label': 'Remove this filter', 'data-tip': 'Remove this filter', onClick: del }, '×') : null), h('div', { class: 'sc-fc' }, ctl));
   const rng = (k, x, set, kind) => h('div', { class: 'sc-frng' }, box(k + '.a', kind === 'date' ? x?.from : x?.min, kind === 'date' ? 'from' : 'min', (v) => set(kind === 'date' ? { ...(x || {}), from: v } : { ...(x || {}), min: v }), kind === 'date' ? 'date' : ''), h('span', null, '–'),
     box(k + '.b', kind === 'date' ? x?.to : x?.max, kind === 'date' ? 'to' : 'max', (v) => set(kind === 'date' ? { ...(x || {}), to: v } : { ...(x || {}), max: v }), kind === 'date' ? 'date' : ''));
-  const pills = (c, vals, cur) => h('div', { class: 'sc-fpills' }, h('button', { type: 'button', class: 'sc-fp' + (!cur ? ' on' : ''), onClick: () => setCol(ctx, c, null) }, 'Any'),
-    vals.map((v) => h('button', { type: 'button', class: 'sc-fp' + (cur === v ? ' on' : ''), onClick: () => setCol(ctx, c, cur === v ? null : { is: v }) }, v)));
+  // his rule 28-11-2026: a list column = one dropdown to choose from ("Any" = no filter)
+  const pills = (c, vals, cur) => h('select', { class: 'sc-fsel' + (cur ? ' has' : ''), 'aria-label': c, onChange: (e) => setCol(ctx, c, e.target.value ? { is: e.target.value } : null) },
+    h('option', { value: '' }, 'Any'), [...vals, ...(cur && !vals.includes(cur) ? [cur] : [])].map((v) => h('option', { value: v, selected: cur === v }, v)));
   let body;
   if (FPAGE === 'add') {
     const q = h('input', { class: 'sc-fsearch', 'data-k': 'search', placeholder: 'Search your Finviz columns…', 'aria-label': 'Search columns' });
@@ -752,6 +773,11 @@ function fillFilter(ctx) {
     const rows = [row('RS', rng('rs', { min: f.rsMin, max: f.rsMax }, (y) => setF(ctx, { rsMin: y.min === '' || y.min === undefined ? null : y.min, rsMax: y.max === '' || y.max === undefined ? null : y.max })))];
     if (priceC) rows.push(row('Price', rng('price', f.cols?.[priceC], (y) => setCol(ctx, priceC, SC.colActive(y) ? y : null))));
     if (sectorC) rows.push(row('Sector', pills(sectorC, seenValues(st, sectorC), f.cols?.[sectorC]?.is)));
+    const fixedC = (re) => all.find((c) => re.test(c));
+    const indC = fixedC(/^industry$/i); const avC = fixedC(/^average volume$/i); const mcC = fixedC(/^market cap$/i);
+    if (indC) rows.push(row('Industry', pills(indC, seenValues(st, indC), f.cols?.[indC]?.is)));
+    if (avC) rows.push(row('Average Volume', rng('avgvol', f.cols?.[avC], (y) => setCol(ctx, avC, SC.colActive(y) ? y : null))));
+    if (mcC) rows.push(row('Market Cap', rng('mcap', f.cols?.[mcC], (y) => setCol(ctx, mcC, SC.colActive(y) ? y : null))));
     const on = f.earnDays !== null && f.earnDays !== undefined && f.earnDays !== '';
     rows.push(row('Earnings', h('label', { class: 'sc-fsw' }, h('span', { class: 'sc-sw' }, h('input', { type: 'checkbox', checked: on, onChange: (e) => setF(ctx, { earnDays: e.target.checked ? (V.earnN || 7) : null }) }), h('i')),
       h('span', null, 'Hide if earnings are within'), box('earn', on ? f.earnDays : (V.earnN || 7), '7', (v) => { V.earnN = v || 7; if (on) setF(ctx, { earnDays: v === '' ? null : v }); }, 'tiny'), h('span', null, 'days'))));
@@ -767,6 +793,7 @@ function fillFilter(ctx) {
       h('div', { class: 'sc-frows' }, rows),
       h('button', { type: 'button', class: 'sc-fadd', onClick: () => { FPAGE = 'add'; fillFilter(ctx); placeFilter(); } }, '+ Add a filter', h('span', { class: 'note' }, 'any column from your Finviz exports'))];
   }
+  FPOP.classList.toggle('wide', FPAGE !== 'add'); // his wish 28-11-2026: wider, filters in two columns
   FPOP.replaceChildren(...body);
   if (keepK) { const el = FPOP.querySelector(`[data-k="${CSS.escape(keepK)}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch { /* date box */ } } }
 }
@@ -848,20 +875,21 @@ function statusText(st, m) {
 const reasonNames = (st, m) => [...(m.reasons || []).map((id) => st.rejects.find((x) => x.id === id)?.name).filter(Boolean), m.other || ''].filter(Boolean).join(', ');
 // the ▼ on a stock (or Select): head, his statuses as one-click pills, "Add to list ›" (a page inside the same menu), Remove from this section
 function stockMenu(ctx, rows, anchor, s, after, page = null, openList = null) {
-  const st = ctx.store.state; const one = rows.length === 1 ? rows[0] : null; const cur = one?.mark?.st || null;
+  const st = ctx.store.state; const one = rows.length === 1 ? rows[0] : null;
   openPop(anchor, one ? `Status and lists of ${one.t}` : `${rows.length} stocks`, (m) => {
     m.classList.add('sc-smenu');
     if (page === 'lists') return listPage(ctx, m, rows, anchor, s, after, openList);
     const priceCol = one ? Object.keys(one.vals || {}).find((c) => /^price$/i.test(c)) : null;
     m.append(h('div', { class: 'sc-smh' }, h('b', null, one ? one.t : plural(rows.length, 'stock')), one && priceCol && one.vals[priceCol] ? h('span', { class: 'note' }, one.vals[priceCol]) : null, h('span', { class: 'spacer' }), one && one.rs !== null ? h('span', { class: 'note' }, 'RS ' + one.rs) : null));
     m.append(h('div', { class: 'sc-mhead2' }, 'Status'));
-    m.append(h('div', { class: 'sc-pills' }, [...SC.statusesOf(st).map((x) => [x.id, x.name + (x.rej ? '…' : ''), x.color, x]), ['', 'None', 'none', null]].map(([id, n, col, x]) => {
-      const on = one ? (cur || '') === id : false;
-      return h('button', { type: 'button', class: 'sc-pill c-' + col + (on ? ' on' : ''), 'aria-pressed': String(on), onClick: () => {
-        closeMenu(); if (on) return;
-        if (!id) { if (rows.some((r) => r.mark)) { clearStatus(ctx, rows); after?.(); } return; }
+    // 1.8.19 (his wish 28-11-2026): no "None" pill. Click the status that is on to take it off (several stocks: when they all have it).
+    m.append(h('div', { class: 'sc-pills' }, SC.statusesOf(st).map((x) => [x.id, x.name + (x.rej ? '…' : ''), x.color, x]).map(([id, n, col, x]) => {
+      const on = rows.length > 0 && rows.every((r) => r.mark?.st === id);
+      return h('button', { type: 'button', class: 'sc-pill c-' + col + (on ? ' on' : ''), 'aria-pressed': String(on), 'data-tip': on ? 'Click to take it off' : null, onClick: () => {
+        closeMenu();
+        if (on) { clearStatus(ctx, rows); after?.(); return; }
         setStatus(ctx, rows, x.id); after?.();
-      } }, id ? dot(col) : null, n);
+      } }, dot(col), n);
     })));
     const inLists = one ? SC.listsOf(st, one.t).length : 0;
     m.append(h('button', { type: 'button', class: 'sc-mi sep', onClick: (e) => { e.stopPropagation(); stockMenu(ctx, rows, anchor, s, after, 'lists'); } }, h('span', null, 'Add to list'), h('span', { class: 'note' }, (inLists ? `in ${inLists} ` : '') + '›')));
@@ -970,10 +998,15 @@ async function cleanUpDialog(ctx, l, stale) {
   if (!ok) return; const r = ctx.act((d) => A.cleanUpScanLists(d, [l.id]), { label: 'clean up ' + l.name, now: true }); if (r.ok) toast(`${plural(r.data.n, 'stock')} removed.`, 'Undo', () => ctx.store.undo()); ctx.redraw();
 }
 async function newStatusDialog(ctx) {
+  const st0 = ctx.store.state; const free = STATUS_COLORS.filter((c) => !colorUser(st0, c));
+  if (!free.length) { await dialog({ title: 'New status', info: true, ok: 'OK', body: para('All 10 colours are used. Delete a status first.', '') }); return; }
   const inp = h('input', { maxlength: '60', 'aria-label': 'Status name', placeholder: 'Earnings play' }); setTimeout(() => inp.focus(), 0);
-  const col = h('select', { 'aria-label': 'Colour' }, STATUS_COLORS.map((c) => h('option', { value: c, selected: c === 'amber' }, COLOR_NAME[c])));
-  await dialog({ title: 'New status', ok: 'Create', body: h('div', { style: { display: 'grid', gap: '8px' } }, field('Name', inp), field('Colour', col)),
-    onOk: () => { const r = ctx.act((d) => A.addStatus(d, inp.value, col.value), { label: 'new status', now: true }); return r.ok ? true : r.error; } });
+  let pickC = free[0];
+  const col = h('div', { class: 'sc-swatches', role: 'radiogroup', 'aria-label': 'Colour' }, [...free, ...STATUS_COLORS.filter((c) => !free.includes(c))].map((c) => { const u = colorUser(st0, c); const tip = COLOR_NAME[c] + (u ? ' · ' + u.name : '');
+    return h('button', { type: 'button', role: 'radio', class: 'sc-swc c-' + c + (c === pickC ? ' on' : ''), disabled: !!u, 'aria-label': tip, 'data-tip': tip,
+      onClick: (e) => { pickC = c; col.querySelectorAll('.sc-swc').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); } }); }));
+  await dialog({ title: 'New status', ok: 'Create', body: h('div', { style: { display: 'grid', gap: '8px' } }, field('Name', inp), h('div', { class: 'fld' }, h('span', null, 'Colour'), col)),
+    onOk: () => { const r = ctx.act((d) => A.addStatus(d, inp.value, pickC), { label: 'new status', now: true }); return r.ok ? true : r.error; } });
   ctx.redraw();
 }
 async function deleteStatusDialog(ctx, x) {

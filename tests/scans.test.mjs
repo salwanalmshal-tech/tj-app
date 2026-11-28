@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import * as SC from '../js/scans.js'; import * as A from '../js/actions.js'; import { emptyState, migrate, dataProblems } from '../js/model.js';
+import * as SC from '../js/scans.js'; import * as A from '../js/actions.js'; import { emptyState, migrate, dataProblems, MIGRATE_NOTES } from '../js/model.js';
 
 const payload = (o) => SC.PAYLOAD_TAG + JSON.stringify(o);
 const COLS = ['Symbol', 'Price', 'Perf % 3M', 'Perf % 6M', 'Perf % 1Y', 'Upcoming earnings date', 'Sector'];
@@ -271,7 +271,7 @@ test('his own statuses: add above Rejected, rename, colour, move, delete → Tra
   const a = A.addStatus(st, 'Pilot', 'amber'); assert.equal(a.ok, true);
   assert.deepEqual(SC.statusesOf(st).map((x) => x.name), ['Watching', 'Near buy', 'Pilot', 'Rejected']);
   assert.equal(A.addStatus(st, 'pilot').ok, false); assert.equal(A.renameStatus(st, a.data.id, 'Watching').ok, false);
-  assert.equal(A.renameStatus(st, a.data.id, 'Test buy').ok, true); assert.equal(A.setStatusColor(st, a.data.id, 'pink').ok, false);
+  assert.equal(A.renameStatus(st, a.data.id, 'Test buy').ok, true); assert.equal(A.setStatusColor(st, a.data.id, 'brown').ok, false);
   assert.equal(A.setStatusColor(st, a.data.id, 'grey').ok, true); A.moveStatus(st, a.data.id, 0); assert.equal(SC.statusesOf(st)[0].name, 'Test buy');
   A.setScanMark(st, 'AAA', { status: a.data.id, date: '2026-11-28' }); A.setScanMark(st, 'BBB', { status: 'watch', date: '2026-11-28' });
   assert.equal(A.deleteStatus(st, 'rej').ok, false);
@@ -339,4 +339,42 @@ test('review fixes: deleting a scanner forgets its order; odd scanner names; fil
   assert.deepEqual(SC.applyFilter(rows, { ...SC.emptyFilter(), cols: { ADR: { min: '1,5' } } }, { cols: ['ADR'] }).rows.map((r) => r.t), ['B']);
   assert.deepEqual(SC.applyFilter(rows, { ...SC.emptyFilter(), rsMin: 'x' }, { cols: [] }).rows.length, 2);
   assert.equal(SC.dateIso('Dec 2'), null); assert.equal(SC.dateIso('5'), null);
+});
+
+// ---------- 1.8.19 (his rule 28-11-2026): 10 colours, one colour per status ----------
+test('status colours: a used colour is refused, a new status gets a free colour, at most 10 statuses', () => {
+  const st = fresh();
+  assert.equal(A.setStatusColor(st, 'watch', 'green').ok, false); // Green is Near buy's
+  const a = A.addStatus(st, 'Pilot', 'blue'); assert.equal(a.ok, true); assert.equal(a.data.color, 'amber'); // blue used → first free
+  for (let i = 0; i < 6; i++) assert.equal(A.addStatus(st, 'S' + i).ok, true);
+  assert.equal(SC.statusesOf(st).length, 10);
+  const colors = SC.statusesOf(st).map((x) => x.color); assert.equal(new Set(colors).size, 10);
+  const full = A.addStatus(st, 'Eleven'); assert.equal(full.ok, false); assert.equal(full.error, A.FULL_COLORS);
+});
+test('status colours: a restored status keeps its colour if free, else the first free one with a note, never when all 10 are used', () => {
+  const st = fresh();
+  const a = A.addStatus(st, 'Breakout', 'purple').data; A.deleteStatus(st, a.id);
+  A.addStatus(st, 'Earnings play', 'purple');
+  let i = st.trash.findIndex((e) => e.kind === 'scanStatus'); const r = A.restoreFromTrash(st, i);
+  assert.equal(r.ok, true); assert.equal(SC.statusesOf(st).find((x) => x.name === 'Breakout').color, 'amber');
+  assert.match(r.data.note, /Breakout came back as Amber, because Purple is used by Earnings play/);
+  // full: cannot come back, stays in the Trash
+  A.deleteStatus(st, SC.statusesOf(st).find((x) => x.name === 'Breakout').id);
+  for (let k = 0; k < 6; k++) A.addStatus(st, 'F' + k);
+  assert.equal(SC.statusesOf(st).length, 10);
+  i = st.trash.findIndex((e) => e.kind === 'scanStatus'); const r2 = A.restoreFromTrash(st, i);
+  assert.equal(r2.ok, false); assert.equal(r2.error, A.FULL_COLORS); assert.ok(st.trash[i]);
+});
+test('status colours: an old file with two statuses of one colour is fixed once, with a note', () => {
+  const old = emptyState(); delete old.meta.status1819;
+  old.scans.statuses = [{ id: 'watch', name: 'Watching', color: 'blue' }, { id: 'ss1', name: 'Breakout', color: 'blue' }, { id: 'near', name: 'Near buy', color: 'green' }, { id: 'rej', name: 'Rejected', color: 'red', rej: true }];
+  MIGRATE_NOTES.length = 0;
+  const m = migrate(old);
+  assert.deepEqual(m.scans.statuses.map((x) => x.color), ['blue', 'amber', 'green', 'red']);
+  assert.equal(m.meta.status1819, true); assert.match(MIGRATE_NOTES.join(' '), /Breakout is now Amber, because Blue is used by Watching/);
+  migrate(m); assert.equal(MIGRATE_NOTES.length, 0); // nothing to fix → no note
+  m.scans.statuses[1].color = 'blue'; const m2 = migrate(m); assert.equal(m2.scans.statuses[1].color, 'amber'); assert.equal(MIGRATE_NOTES.length, 1); // an older version brought a double back → fixed again
+  // review 28-11-2026: statuses without a colour never stop the file from opening
+  const bad = emptyState(); bad.scans.statuses = [{ id: 'watch', name: 'Watching' }, { id: 'ss1', name: 'B' }, { id: 'rej', name: 'Rejected', color: 'red', rej: true }];
+  const m3 = migrate(bad); assert.deepEqual(m3.scans.statuses.map((x) => x.color), ['blue', 'green', 'red']);
 });
