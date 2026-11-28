@@ -1667,3 +1667,33 @@ body.sc-dragging,body.sc-dragging *{cursor:grabbing !important;user-select:none}
 /* 1.8.17 Open positions card (his wish 27-11-2026): Earnings / Initial stop under the line, next to Position size, when nothing is missing */
 .pc-size{border-top:1px solid var(--line);padding-top:10px}
 .pc-size>.pc-small{margin-right:auto}
+
+/* 1.8.18 (his wish 28-11-2026): put scanners, comparisons, lists and statuses in his own order by dragging their name in the ▾ list */
+.sc-mrow{display:flex;align-items:center;position:relative}
+.sc-mrow>.sc-mi{flex:1 1 auto;min-width:0}
+.sc-mgrip{position:absolute;left:2px;top:50%;transform:translateY(-50%);width:12px;font-size:11px;color:var(--faint);opacity:0;cursor:grab;z-index:1;text-align:center;touch-action:none;user-select:none}
+.sc-mrow:hover>.sc-mgrip{opacity:1}
+.sc-ordermenu .sc-mrow>.sc-mi{padding-left:16px}
+.sc-mrow.sc-lifted{background:var(--panel);border-radius:8px;box-shadow:0 6px 18px rgba(21,35,59,.16)}
+.sc-menu .sc-ph{border:1.5px dashed var(--field);border-radius:8px}
+.sc-fvall{display:inline-flex;align-items:center;gap:6px;font:600 13px 'Inter',sans-serif;color:var(--ink);cursor:pointer;user-select:none}
+.sc-mzone{display:flex;flex-direction:column}
+.sc-mrow.sc-lifted>.sc-mi{padding-left:16px}
+
+/* 1.8.18 (his wish 28-11-2026): My lists — "+ Add ticker" shows only when the mouse is on its section (it keeps its place, so nothing jumps);
+   the section names in the same handwriting font as the quotes in the top bar */
+.sc-block .sc-addin{opacity:0;transition:opacity .15s}
+.sc-block:hover .sc-addin,.sc-addin:focus,.sc-addin:not(:placeholder-shown){opacity:1}
+.sc-sec2 .sc-sect{font-family:'Caveat',cursive;font-weight:500;font-size:18px;letter-spacing:0;text-transform:none;color:#3C5E8C;line-height:1.2;padding-right:4px;flex:0 1 auto}
+@media (hover:none){.sc-block .sc-addin{opacity:1}}
+.sc-connsteps{margin:4px 0 6px;padding-left:18px;display:grid;gap:2px}
+.sc-connsteps .sc-nowrap{white-space:nowrap}
+/* 1.8.18 helper windows */
+.sc-setup{margin:0;padding-left:26px;display:grid;gap:7px;font-size:13px;line-height:1.45}
+.sc-setup ol{margin:4px 0 0;padding-left:18px;display:grid;gap:2px}
+.sc-setup a{color:var(--accent);font-weight:600}
+.sc-choice{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px}
+.sc-choice textarea{width:100%;border:1px solid var(--field);border-radius:8px;padding:6px 8px;font:12.5px 'Inter',sans-serif}
+.sc-warnline{color:var(--warn)}
+.sc-alt{display:grid;gap:8px}
+.sc-choice .linkish{justify-self:start}

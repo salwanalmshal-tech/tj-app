@@ -45,7 +45,7 @@ export function toast(text, actionLabel, onAction, ms = 5000) {
 // Open dialogs, newest last. closeTopDialog() closes the newest one properly (its keys stop listening), instead of removing it from the page.
 const OPEN_DIALOGS = [];
 export function closeTopDialog(v = false) { OPEN_DIALOGS.at(-1)?.(v); }
-export function dialog({ title, body, ok = 'OK', cancel = 'Cancel', danger = false, info = false, onOk, wide = false, confirmWord = null, cls = '' }) {
+export function dialog({ title, body, ok = 'OK', cancel = 'Cancel', danger = false, info = false, onOk, wide = false, confirmWord = null, cls = '', footLeft = null }) {
   return new Promise((resolve) => {
     const prevFocus = document.activeElement;
     let okBtn;
@@ -68,7 +68,7 @@ export function dialog({ title, body, ok = 'OK', cancel = 'Cancel', danger = fal
       h('div', { class: 'dlg-body' }, body,
         confirmWord ? h('label', { class: 'fld', style: { marginTop: '10px' } }, 'Type ' + confirmWord + ' to confirm', word) : null,
         msg),
-      h('div', { class: 'dlg-foot', style: { display: 'flex', gap: '8px', marginTop: '14px', justifyContent: 'flex-end' } }, cancelBtn, okBtn));
+      h('div', { class: 'dlg-foot', style: { display: 'flex', gap: '8px', marginTop: '14px', justifyContent: 'flex-end', alignItems: 'center' } }, footLeft ? h('div', { style: { marginRight: 'auto' } }, footLeft) : null, cancelBtn, okBtn));
     const scrim = h('div', { class: 'scrim fixed' }, box);
     const onKey = (e) => {
       if (document.querySelector('.dp-pop')) return; // a calendar is open on top: it handles its own keys

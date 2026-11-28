@@ -10,7 +10,7 @@
 // - Ctrl + K quick jump; ⤢ full-size chart; TJ remembers the tab, picks, width and view on this computer (never in his data file).
 // Rejected stocks are hidden in scans and lists ("3 rejected hidden"); every stock with a status is in the Status tab.
 // Keys: ↑ ↓ move (the chart follows), Enter opens Finviz, Ctrl+V pastes a scan, Ctrl+K quick jump, ? keys. No status keys (his choice).
-import { h, dialog, para, toast, download, dmy, field } from './dom.js';
+import { h, dialog, para, toast, download, dmy, field, closeTopDialog } from './dom.js';
 import * as D from '../decimal.js';
 import * as C from '../calc.js';
 import * as A from '../actions.js';
@@ -148,11 +148,26 @@ let MENU_EL = null;
 function closeMenu() { MENU_EL?.remove(); MENU_EL = null; document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', escKey, true); window.removeEventListener('scroll', closeMenu, true); }
 const outside = (e) => { if (MENU_EL && !MENU_EL.contains(e.target)) closeMenu(); };
 const escKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); } };
-function popMenu(anchor, label, items) {
+// onOrder (his wish 28-11-2026): the items that have an id can be dragged by their ⋮⋮ grip into a new order; onOrder(ids) saves it
+function popMenu(anchor, label, items, onOrder = null) {
   closeMenu();
-  MENU_EL = h('div', { class: 'sc-menu', role: 'menu', 'aria-label': label }, items.filter(Boolean).map((it) => it.head ? h('div', { class: 'sc-mhead2' }, it.head)
-    : h('button', { type: 'button', role: 'menuitem', class: 'sc-mi ' + (it.cls || '') + (it.on ? ' on' : ''), disabled: !!it.disabled, onClick: (e) => { e.stopPropagation(); closeMenu(); it.fn(); } },
-      h('span', null, it.color ? dot(it.color) : null, it.label), it.right ? h('span', { class: 'note' }, it.right) : null)));
+  const btn = (it) => h('button', { type: 'button', role: 'menuitem', class: 'sc-mi ' + (it.cls || '') + (it.on ? ' on' : ''), disabled: !!it.disabled, onClick: (e) => { e.stopPropagation(); closeMenu(); it.fn(); } },
+    h('span', null, it.color ? dot(it.color) : null, it.label), it.right ? h('span', { class: 'note' }, it.right) : null);
+  const canOrder = onOrder && !CTX?.readOnly && items.filter((it) => it?.id).length > 1;
+  // the rows that can be moved sit in their own box, so a dragged name never lands below the other menu items (review 28-11-2026)
+  const zone = canOrder ? h('div', { class: 'sc-mzone' }) : null;
+  const rows = [];
+  for (const it of items.filter(Boolean)) {
+    if (it.head) { rows.push(h('div', { class: 'sc-mhead2' }, it.head)); continue; }
+    if (!canOrder || !it.id) { rows.push(btn(it)); continue; }
+    const grip = h('span', { class: 'sc-mgrip', 'aria-hidden': 'true', 'data-tip': 'Drag to change the order' }, '⋮⋮');
+    const row = h('div', { class: 'sc-mrow', 'data-id': it.id }, grip, btn(it));
+    draggable(row, grip, { zones: () => (zone.isConnected ? [zone] : []), items: (z) => [...z.querySelectorAll(':scope > .sc-mrow, :scope > .sc-ph')],
+      onDrop: (z) => { const ids = [...z.querySelectorAll(':scope > .sc-mrow, :scope > .sc-ph')].map((x) => (x.classList.contains('sc-ph') ? it.id : x.dataset.id)); onOrder(ids); } });
+    if (!zone.children.length) rows.push(zone);
+    zone.append(row);
+  }
+  MENU_EL = h('div', { class: 'sc-menu' + (canOrder ? ' sc-ordermenu' : ''), role: 'menu', 'aria-label': label }, rows);
   document.body.append(MENU_EL);
   const b = anchor.getBoundingClientRect(); const m = MENU_EL.getBoundingClientRect();
   const left = Math.max(8, Math.min(b.right - m.width, innerWidth - m.width - 8));
@@ -262,7 +277,9 @@ const TABN = { scans: 'Scans', compare: 'Compare', lists: 'My lists', status: 'S
 const scannerNames = (st) => scanKeys(st).filter((k) => k.startsWith('S:')).map((k) => k.slice(2));
 const shortName = (n) => (String(n).includes('-') ? String(n).split('-')[0].trim() : String(n)).slice(0, 14); // "W1-1M" → "W1" (his wish: short names in Compare)
 function curScanner(st) { const L = scannerNames(st); return L.includes(V.pick.scans) ? V.pick.scans : L[0] || null; }
-function curCompare(st) { const L = st.scans.compares || []; return L.find((c) => c.id === V.pick.compare) || L[0] || null; }
+// comparisons in his order (the C: keys of scans.order, like the scanners; review 28-11-2026)
+function comparesInOrder(st) { const by = new Map((st.scans.compares || []).map((c) => [c.id, c])); return scanKeys(st).filter((k) => k.startsWith('C:')).map((k) => by.get(k.slice(2))).filter(Boolean); }
+function curCompare(st) { const L = comparesInOrder(st); return L.find((c) => c.id === V.pick.compare) || L[0] || null; }
 function curStatus(st) { const L = SC.statusesOf(st); return L.find((s) => s.id === V.pick.status) || L[0]; }
 // the statuses the rows may have (Status ▾ hides some); null = all
 function shownStatuses(st) { if (!V.stHide.size) return null; return new Set([...SC.statusesOf(st).map((s) => s.id), 'none'].filter((id) => !V.stHide.has(id))); }
@@ -376,8 +393,11 @@ function tabDrag(ctx, e, b, bar) {
 // [Name ▾ + count line] [day ▾] [↺ Sort by RS] … ✎ 🗑 +  (the icons show when the mouse is on the head)
 function pickHead(ctx, st, built) {
   const ro = ctx.readOnly; const b = built[0]; const v = b?.s.v;
-  const pick = (label, items, curId, onPick, tip, extra) => h('button', { type: 'button', class: 'sc-pick', 'aria-haspopup': 'menu', 'data-tip': tip,
-    onClick: (e) => { e.stopPropagation(); popMenu(e.currentTarget, tip, [...items.map((x) => ({ label: x.name, color: x.color, right: x.n != null ? String(x.n) : '', on: x.id === curId, fn: () => onPick(x.id) })), ...(extra || [])]); } },
+  // his wish 28-11-2026: drag the names in this list (⋮⋮) to put them in his own order; saved in his data file
+  const reopen = () => { ctx.redraw(); setTimeout(() => document.querySelector('.sc-phead2 .sc-pick')?.click(), 0); };
+  const pick = (label, items, curId, onPick, tip, extra, order) => h('button', { type: 'button', class: 'sc-pick', 'aria-haspopup': 'menu', 'data-tip': tip,
+    onClick: (e) => { e.stopPropagation(); popMenu(e.currentTarget, tip, [...items.map((x) => ({ id: x.id, label: x.name, color: x.color, right: x.n != null ? String(x.n) : '', on: x.id === curId, fn: () => onPick(x.id) })), ...(extra || [])],
+      order ? (ids) => { if (ids.join() === items.map((x) => x.id).join()) { reopen(); return; } const r = ctx.act((d) => order(d, ids), { label: 'order', now: true }); if (!r.ok) toast(r.error); reopen(); } : null); } },
     h('span', { class: 'sc-pickn' }, label), h('span', { class: 'sc-car', 'aria-hidden': 'true' }, '▾'));
   const icon = (sym, tip, fn, cls = '') => (ro ? null : h('button', { type: 'button', class: 'sc-hi ' + cls, 'aria-label': tip, 'data-tip': tip, onClick: (e) => { e.stopPropagation(); fn(e.currentTarget); } }, sym));
   const n = LAST.shown;
@@ -385,7 +405,8 @@ function pickHead(ctx, st, built) {
   let left; let day = null; let reset = null; let icons = [];
   if (V.tab === 'scans') {
     const name = curScanner(st);
-    left = pick(name, scannerNames(st).map((x) => ({ id: x, name: x, n: SC.scannerRuns(st, x)[0]?.rows.length ?? 0 })), name, (x) => { V.pick.scans = x; V.q = 'all'; V.sel = null; remember(); ctx.redraw(); }, 'Choose the scanner');
+    left = pick(name, scannerNames(st).map((x) => ({ id: x, name: x, n: SC.scannerRuns(st, x)[0]?.rows.length ?? 0 })), name, (x) => { V.pick.scans = x; V.q = 'all'; V.sel = null; remember(); ctx.redraw(); }, 'Choose the scanner', null,
+      (d, ids) => A.setScanOrder(d, [...ids.map((x) => 'S:' + x), ...scanKeys(d).filter((k) => !k.startsWith('S:'))]));
     if (v?.picker) day = dayButton(v.picker, (x) => { V.day['S:' + name] = x; V.q = 'all'; ctx.redraw(); }, 'Scan day');
     if (v?.own && !ro) reset = h('button', { type: 'button', class: 'sc-reset', 'data-tip': 'Back to the normal order (by RS)', onClick: () => { const r = ctx.act((d) => A.setScannerOwnOrder(d, name, null), { label: 'sort ' + name + ' by RS', now: true }); if (!r.ok) toast(r.error); ctx.redraw(); } }, '↺ Sort by RS');
     icons = [icon('✎', 'Rename', (el) => renameInline(ctx, el, name, (d, x) => A.renameScanner(d, name, x), (x) => { V.pick.scans = x; if (V.day['S:' + name]) { V.day['S:' + x] = V.day['S:' + name]; delete V.day['S:' + name]; } })),
@@ -393,20 +414,23 @@ function pickHead(ctx, st, built) {
       icon('+', 'Add', (el) => addMenu(ctx, el))];
   } else if (V.tab === 'compare') {
     const c = curCompare(st);
-    left = pick(c.name, (st.scans.compares || []).map((x) => ({ id: x.id, name: x.name })), c.id, (x) => { V.pick.compare = x; V.q = 'all'; V.sel = null; remember(); ctx.redraw(); }, 'Choose the comparison');
+    left = pick(c.name, comparesInOrder(st).map((x) => ({ id: x.id, name: x.name })), c.id, (x) => { V.pick.compare = x; V.q = 'all'; V.sel = null; remember(); ctx.redraw(); }, 'Choose the comparison', null,
+      (d, ids) => A.setScanOrder(d, [...scanKeys(d).filter((k) => !k.startsWith('C:')), ...ids.map((x) => 'C:' + x)]));
     if (v?.picker) day = dayButton(v.picker, (x) => { V.day['C:' + c.id] = x; V.q = 'all'; ctx.redraw(); }, 'Each scanner’s newest scan on or before this day');
     icons = [icon('✎', 'Change', () => compareDialog(ctx, c)), icon('🗑', 'Delete', () => deleteCompareDialog(ctx, c), 'del'), icon('+', 'New comparison', () => compareDialog(ctx, null))];
   } else if (V.tab === 'lists') {
     const f = currentList(st); const secs = st.scans.lists.filter((l) => l.folder === f.id);
     left = pick(f.name, st.scans.folders.map((x) => ({ id: x.id, name: x.name, n: new Set(st.scans.lists.filter((l) => l.folder === x.id).flatMap((l) => l.items.map((y) => y.t))).size })), f.id,
       (x) => { V.list = x; try { localStorage.setItem('tj-scans-list', x); } catch { /* fine */ } V.sel = null; ctx.redraw(); }, 'Choose the list',
-      [ro ? null : { label: '+ New list', cls: 'sep', fn: () => newListDialog(ctx) }, { label: 'Download for TradingView', cls: ro ? 'sep' : '', disabled: !secs.some((l) => l.items.length), fn: () => downloadSections(ctx, f.name, secs) }]);
+      [ro ? null : { label: '+ New list', cls: 'sep', fn: () => newListDialog(ctx) }, { label: 'Download for TradingView', cls: ro ? 'sep' : '', disabled: !secs.some((l) => l.items.length), fn: () => downloadSections(ctx, f.name, secs) }],
+      (d, ids) => { for (const id of [...ids].reverse()) { const r = A.placeScanFolder(d, id, d.scans.folders[0]?.id === id ? d.scans.folders[1]?.id ?? null : d.scans.folders[0]?.id ?? null); if (!r.ok) return r; } return { ok: true }; });
     icons = [icon('✎', 'Rename', (el) => renameInline(ctx, el, f.name, (d, x) => A.renameScanFolder(d, f.id, x))), icon('🗑', 'Delete', () => deleteFolderDialog(ctx, f, secs), 'del'),
       icon('+', 'New section or list', (el) => popMenu(el, 'Add', [{ label: 'New section', fn: () => newSectionDialog(ctx, null, null, f.id) }, { label: 'New list', fn: () => newListDialog(ctx) }]))];
   } else {
     const s = curStatus(st);
     const counts = {}; for (const m of Object.values(st.scans.marks || {})) counts[m.st] = (counts[m.st] || 0) + 1;
-    left = pick(h('span', { class: 'sc-stname c-' + s.color }, dot(s.color), s.name), SC.statusesOf(st).map((x) => ({ id: x.id, name: x.name, color: x.color, n: counts[x.id] || 0 })), s.id, (x) => { V.pick.status = x; V.sel = null; remember(); ctx.redraw(); }, 'Choose the status');
+    left = pick(h('span', { class: 'sc-stname c-' + s.color }, dot(s.color), s.name), SC.statusesOf(st).map((x) => ({ id: x.id, name: x.name, color: x.color, n: counts[x.id] || 0 })), s.id, (x) => { V.pick.status = x; V.sel = null; remember(); ctx.redraw(); }, 'Choose the status', null,
+      (d, ids) => { ids.forEach((id, i) => { A.moveStatus(d, id, i); }); return { ok: true }; });
     icons = [icon('●', 'Colour', (el) => popMenu(el, 'Colour', STATUS_COLORS.map((c) => ({ label: COLOR_NAME[c], color: c, on: s.color === c, fn: () => { const r = ctx.act((d) => A.setStatusColor(d, s.id, c), { label: 'colour', now: true }); if (!r.ok) toast(r.error); ctx.redraw(); } }))), 'col c-' + s.color),
       icon('✎', 'Rename', (el) => renameInline(ctx, el, s.name, (d, x) => A.renameStatus(d, s.id, x))), s.rej ? null : icon('🗑', 'Delete', () => deleteStatusDialog(ctx, s), 'del'), icon('+', 'New status', () => newStatusDialog(ctx))];
   }
@@ -1077,49 +1101,79 @@ async function fvFetch(helper, q) {
   if (!j.ok) return { ok: false, error: j.error === 'Wrong secret' ? 'The secret in the helper does not match. Copy the helper code again from here.' : `Finviz answered with an error (${j.code || j.error}). Check the key in the helper.` };
   return SC.finvizCsvToScan(j.csv);
 }
-async function helperDialog(ctx) {
-  const cur = helperGet() || { url: '', secret: newSecret() };
-  const url = h('input', { value: cur.url, placeholder: 'https://script.google.com/macros/s/…/exec', 'aria-label': 'Helper address' });
-  const code = SC.HELPER_CODE.replace('PASTE_THE_SECRET_FROM_TRADE_JOURNAL_HERE', cur.secret);
-  const copy = h('button', { type: 'button', class: 'btn sm pri', onClick: async () => { try { await navigator.clipboard.writeText(code); toast('Helper code copied. Paste it in Google Apps Script.'); } catch { box.hidden = false; box.select(); } } }, 'Copy the helper code');
+// 1.8.18: helper windows redesigned with Salwan (releases/finviz-helper-windows-decisions.md). Not connected → two choices; connected → another computer + key changed + "Build the helper again" (the same 9 steps, same secret).
+const URL_OK = (u) => /^https:\/\/script\.google(usercontent)?\.com\//.test(u);
+async function setupDialog(ctx, secret) {
+  const url = h('input', { placeholder: 'https://script.google.com/macros/s/…/exec', 'aria-label': 'Paste here' });
+  const code = SC.HELPER_CODE.replace('PASTE_THE_SECRET_FROM_TRADE_JOURNAL_HERE', secret);
   const box = h('textarea', { rows: '6', readonly: true, hidden: true, 'aria-label': 'Helper code' }); box.value = code;
-  let saved = false; let other = false;
+  const copy = h('button', { type: 'button', class: 'btn sm pri', onClick: async () => { try { await navigator.clipboard.writeText(code); toast('Helper code copied. Paste it in Google Apps Script.'); } catch { box.hidden = false; box.select(); } } }, 'Copy the helper code');
+  const ln = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+  let saved = false;
+  await dialog({ title: 'Create a new connection', ok: 'Save', wide: true, body: h('div', { style: { display: 'grid', gap: '10px' } },
+    h('ol', { class: 'sc-setup' },
+      h('li', null, copy, box),
+      h('li', null, 'Open ', ln('https://script.google.com/', 'script.google.com'), ', click New project, delete what is there and paste the code from step 1.'),
+      h('li', null, 'Open ', ln('https://elite.finviz.com/apis', 'Screener API'), '.'),
+      h('li', null, 'Copy the API token in Step 4 in Finviz.'),
+      h('li', null, 'Go back to ', ln('https://script.google.com/', 'script.google.com'), ' and paste the Finviz key between the quotes \' \' in the line FINVIZ_KEY.'),
+      h('li', null, 'Name the project TJ helper and press Ctrl + S.'),
+      h('li', null, 'Click Deploy → New deployment:', h('ol', { type: 'a' }, h('li', null, 'Select type: Web app'), h('li', null, 'Execute as: Me'), h('li', null, 'Who has access: Anyone'))),
+      h('li', null, 'Click Deploy. When Google asks, allow access. If it says "Google hasn\'t verified this app", click Advanced → Go to TJ helper (unsafe) → Allow.'),
+      h('li', null, 'Copy the Web app URL.', h('label', { class: 'fld', style: { marginTop: '6px' } }, 'Paste here', url)))),
+    onOk: () => { const u = url.value.trim(); if (!URL_OK(u)) return 'Paste the Web app address from Google Apps Script (it starts with https://script.google.com/).'; saved = helperSet({ url: u, secret }); return saved ? true : 'This browser does not allow saving it.'; } });
+  if (saved) toast('Connected.');
+  return saved;
+}
+async function helperDialog(ctx) {
   const have = helperGet();
-  const copyConn = have ? h('div', { class: 'sc-getbtn' }, h('div', null, h('b', null, 'Another computer?'), para('Copy this connection code and paste it there under “Already set up on another computer?”. Keep it private, like a password.', 'note')),
-    h('button', { type: 'button', class: 'btn sm', onClick: async () => { try { await navigator.clipboard.writeText(connCode(have)); toast('Connection code copied.'); } catch { toast('Copy did not work in this browser.'); } } }, 'Copy connection code')) : null;
-  const otherBtn = have ? null : h('button', { type: 'button', class: 'linkish', onClick: () => { other = true; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, 'Already set up on another computer? Connect to your helper');
-  const ok0 = await dialog({ title: 'Connect your Finviz Elite', ok: 'Save', body: h('div', { style: { display: 'grid', gap: '10px' } }, otherBtn, copyConn,
-    para('Finviz does not let websites read its files directly, so a small helper in your own Google account fetches them for Trade Journal. Your Finviz key stays in that helper.', ''),
-    h('div', { class: 'sc-getbtn' }, h('div', null, h('b', null, '1. The helper code'), para('Already contains this computer\'s secret. You add only your Finviz key.', 'note')), copy), box,
-    field('2. Helper address (the Web app address from Google)', url),
-    para('The address and secret are kept only in this browser. On another computer you connect once more (same helper, new code copy).', 'note')),
-    onOk: () => { const u = url.value.trim(); if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) return 'Paste the Web app address from Google Apps Script (it starts with https://script.google.com/).'; saved = helperSet({ url: u, secret: cur.secret }); return saved ? true : 'This browser does not allow saving it.'; } });
-  if (!ok0 && other) {
-    // 1.8.12: two ways — the connection code, or the helper address + the secret straight from his Apps Script (no other computer needed)
-    const box2 = h('textarea', { rows: '2', 'aria-label': 'Connection code', placeholder: 'TJFV1.…' });
+  if (!have) {
+    // not connected: two choices
+    let create = false; let saved = false;
+    const codeBox = h('textarea', { rows: '2', 'aria-label': 'Connection code', placeholder: 'Paste the code here' });
     const u2 = h('input', { 'aria-label': 'Helper address', placeholder: 'https://script.google.com/macros/s/…/exec' });
     const s2 = h('input', { 'aria-label': 'Secret', placeholder: 'the text between the quotes in TJ_SECRET', autocomplete: 'off' });
-    setTimeout(() => box2.focus(), 0);
-    await dialog({ title: 'Connect to your helper', ok: 'Connect', body: h('div', { style: { display: 'grid', gap: '10px' } },
-      h('div', { class: 'sc-getbtn sc-conn' }, h('div', { style: { display: 'grid', gap: '6px', width: '100%' } }, h('b', null, 'Either: the connection code'), para('From a computer where Finviz already works: ⟳ Finviz → Helper settings → Copy connection code.', 'note'), box2)),
-      h('div', { class: 'sc-getbtn sc-conn' }, h('div', { style: { display: 'grid', gap: '6px', width: '100%' } }, h('b', null, 'Or: address and secret from your Google helper'),
-        para('In script.google.com → TJ helper: the secret is the text between the quotes in the line const TJ_SECRET = "…" (not the Finviz key). The address is under Deploy → Manage deployments → Web app URL.', 'note'),
-        field('Helper address', u2), field('Secret (TJ_SECRET)', s2)))),
+    const alt = h('ol', { class: 'sc-setup sc-alt', hidden: true },
+      h('li', null, 'Open ', h('a', { href: 'https://script.google.com/', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' → TJ helper.'),
+      h('li', null, 'Copy the TJ_SECRET code between the \' \' in the script.'),
+      h('li', null, h('label', { class: 'fld' }, 'Paste it here', s2)),
+      h('li', null, 'Go back to ', h('a', { href: 'https://script.google.com/', target: '_blank', rel: 'noopener' }, 'script.google.com'), ', go to Deploy → Manage deployments and copy the Web app URL.'),
+      h('li', null, h('label', { class: 'fld' }, 'Paste it here', u2)));
+    const altLink = h('button', { type: 'button', class: 'linkish', onClick: () => { alt.hidden = !alt.hidden; } }, 'Don\'t have access to your linked TJ? Click here');
+    await dialog({ title: 'Connect Finviz', ok: 'Save', body: h('div', { style: { display: 'grid', gap: '10px' } },
+      h('div', { class: 'sc-choice' }, h('button', { type: 'button', class: 'btn pri', style: { justifySelf: 'start' }, onClick: () => { create = true; closeTopDialog(false); } }, 'Create a new connection'),
+        para('Only if you have no helper yet. If TJ already works on another computer, use choice 2 below.', 'note sc-warnline')),
+      h('div', { class: 'sc-choice' }, h('b', null, '2. Paste your code from the other linked TJ'), codeBox, altLink, alt)),
       onOk: () => {
-        const c = box2.value.trim() ? readConnCode(box2.value) : null;
-        if (box2.value.trim() && !c) return 'That is not a connection code from Trade Journal.';
+        const c = codeBox.value.trim() ? readConnCode(codeBox.value) : null;
+        if (codeBox.value.trim() && !c) return 'That is not a connection code from Trade Journal.';
         let x = c;
-        if (!x) {
-          const u = u2.value.trim(); const sec = s2.value.trim().replace(/^['"]|['"]$/g, '');
+        if (!x) { const u = u2.value.trim(); const sec = s2.value.trim().replace(/^['"]|['"]$/g, '');
           if (!u && !sec) return 'Paste the connection code, or the address and the secret.';
-          if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) return 'The address should start with https://script.google.com/';
+          if (!URL_OK(u)) return 'The address should start with https://script.google.com/';
           if (sec.length < 16 || /PASTE_/.test(sec)) return 'That does not look like the secret. Copy the text between the quotes in the TJ_SECRET line.';
-          x = { url: u, secret: sec };
-        }
+          x = { url: u, secret: sec }; }
         saved = helperSet(x); return saved ? true : 'This browser does not allow saving it.'; } });
-    if (saved) toast('Connected. This computer uses the same helper now.');
+    if (saved) { toast('Connected. This computer uses the same helper now.'); return true; }
+    if (create) return setupDialog(ctx, newSecret());
+    return false;
   }
-  return saved;
+  // connected
+  const cur = have;
+  const copyConn = h('div', { class: 'sc-getbtn sc-conn2' }, h('div', { style: { width: '100%' } }, h('b', null, 'Add it to another computer'), h('ol', { class: 'note sc-connsteps' },
+      h('li', null, h('button', { type: 'button', class: 'btn sm pri', onClick: async () => { try { await navigator.clipboard.writeText(connCode(have)); toast('Connection code copied.'); } catch { toast('Copy did not work in this browser.'); } } }, 'Copy connection code')),
+      h('li', { class: 'sc-nowrap' }, 'Send the code to yourself, for example by email or a note.'),
+      h('li', null, 'Open TJ → Scans → ⟳ Finviz in the new browser.'),
+      h('li', null, 'Paste the copied code.'))));
+  const keySteps = h('ol', { class: 'sc-setup sc-alt', hidden: true },
+    h('li', null, 'Go to ', h('a', { href: 'https://script.google.com/', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' → TJ helper project, paste the new Finviz API token between the quotes \' \' in the line FINVIZ_KEY and press Ctrl + S.'),
+    h('li', null, 'Click Deploy → Manage deployments → ✎ → Version: New version → Deploy. The Web app URL stays the same.'));
+  const keyBox = h('div', null, h('button', { type: 'button', class: 'linkish', onClick: () => { keySteps.hidden = !keySteps.hidden; } }, 'Your Finviz key changed? Click here'), keySteps);
+  let rebuild = false;
+  const rebuildBtn = h('button', { type: 'button', class: 'btn dng', onClick: () => { rebuild = true; closeTopDialog(false); } }, 'Build the helper again');
+  await dialog({ title: 'Connect your Finviz Elite', ok: 'Close', info: true, footLeft: rebuildBtn, body: h('div', { style: { display: 'grid', gap: '10px' } }, copyConn, keyBox) });
+  if (rebuild) return setupDialog(ctx, typeof cur.secret === 'string' && cur.secret.length >= 16 ? cur.secret : newSecret());
+  return true;
 }
 async function screenDialog(ctx, x) {
   const nm = h('input', { value: x?.name || '', maxlength: '60', 'aria-label': 'Name', placeholder: 'Breakout' });
@@ -1141,13 +1195,16 @@ async function fvGetDialog(ctx) {
   const today = ctx.today();
   // his choice B (23-11-2026): nothing pre-ticked; he ticks what he wants each time
   const boxes = screens.map((x) => [x, h('input', { type: 'checkbox', 'aria-label': 'Get ' + x.name })]);
-  const go = h('span'); const upd = () => { const n = boxes.filter(([, b]) => b.checked).length; go.textContent = n ? `${n} ticked` : 'Tick the screeners you want'; };
+  // his wish 28-11-2026: one "All" box bottom left (ticked only when every screener is ticked; a click ticks all or unticks all). Nothing is ticked when the window opens (his choice B).
+  const allBox = h('input', { type: 'checkbox', 'aria-label': 'Tick all screeners' });
+  const go = h('span'); const upd = () => { const n = boxes.filter(([, b]) => b.checked).length; go.textContent = n ? `${n} ticked` : 'Tick the screeners you want'; allBox.checked = n === boxes.length; };
   boxes.forEach(([, b]) => b.addEventListener('change', upd)); upd();
+  allBox.addEventListener('change', () => { for (const [, b] of boxes) b.checked = allBox.checked; upd(); });
   let action = null;
   const rowEl = ([x, b]) => h('div', { class: 'sc-fvrow' }, h('label', null, b, ' ', h('b', null, x.name)), h('span', { class: 'note' }, x.last ? 'last: ' + (x.last === today ? 'today' : dmy(x.last)) : 'never fetched'),
     h('button', { type: 'button', class: 'sc-micon', 'aria-label': 'Edit ' + x.name, title: 'Edit', onClick: () => { action = { k: 'edit', x }; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, '✎'),
     h('button', { type: 'button', class: 'sc-micon del', 'aria-label': 'Delete ' + x.name, title: 'Delete', onClick: () => { action = { k: 'del', x }; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, '🗑'));
-  const ok = await dialog({ title: 'Get scans from Finviz', ok: 'Get ticked', body: h('div', { style: { display: 'grid', gap: '8px' } },
+  const ok = await dialog({ title: 'Get scans from Finviz', ok: 'Get ticked', footLeft: h('label', { class: 'sc-fvall' }, allBox, ' All'), body: h('div', { style: { display: 'grid', gap: '8px' } },
     h('div', { class: 'sc-fvlist' }, boxes.map(rowEl)), h('div', { class: 'note' }, go),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn sm', onClick: () => { action = { k: 'add' }; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, '+ Add screener'),
       h('button', { type: 'button', class: 'linkish', onClick: () => { action = { k: 'helper' }; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, 'Helper settings'))),
