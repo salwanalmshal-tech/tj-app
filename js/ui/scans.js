@@ -20,7 +20,7 @@ import * as MKT from '../market.js';
 import { MK, load as mkLoad, download as mkDownload, refresh as mkRefresh, autoDue, lastFailed } from './market.js';
 
 const V = { tab: 'scans', tabs: ['scans', 'compare', 'lists', 'status'], pick: { scans: null, compare: null, status: null }, list: null, sel: null, view: 'chart', pw: 400, focus: false,
-  f: SC.emptyFilter(), fOpen: false, fAdded: [], earnN: 7, stHide: new Set(), q: 'all', selMode: false, ticked: new Set(), showRej: {}, part: {}, day: {} };
+  f: SC.emptyFilter(), fOpen: false, fAdded: [], earnN: 7, stPick: new Set(), q: 'all', selMode: false, ticked: new Set(), showRej: {}, part: {}, day: {} };
 let CTX = null;
 let LAST = { rows: [], focus: null, shown: 0, total: 0, built: [] };
 let FETCHING = false;
@@ -300,8 +300,10 @@ function noCompare(ctx, st) {
 function comparesInOrder(st) { const by = new Map((st.scans.compares || []).map((c) => [c.id, c])); return scanKeys(st).filter((k) => k.startsWith('C:')).map((k) => by.get(k.slice(2))).filter(Boolean); }
 function curCompare(st) { const L = comparesInOrder(st); return L.find((c) => c.id === V.pick.compare) || L[0] || null; }
 function curStatus(st) { const L = SC.statusesOf(st); return L.find((s) => s.id === V.pick.status) || L[0]; }
-// the statuses the rows may have (Status ▾ hides some); null = all
-function shownStatuses(st) { if (!V.stHide.size) return null; return new Set([...SC.statusesOf(st).map((s) => s.id), 'none'].filter((id) => !V.stHide.has(id))); }
+// 1.8.21 (his wish 29-11-2026, releases/status-filter-decisions.md): Status ▾ is a filter. Nothing marked = all stocks
+// (Rejected still hidden, as before); one or more marked = only stocks with one of the marked statuses (no-status stocks hidden).
+function shownStatuses(st) { void st; return V.stPick.size ? new Set(V.stPick) : null; }
+function stLabel(st) { const n = V.stPick.size; if (!n) return 'Status'; if (n === 1) return 'Status · ' + (SC.statusOf(st, [...V.stPick][0])?.name || ''); return 'Status · ' + n; }
 // rows of one section after New / Dropped, the comparison part, Rejected hiding and the filter
 function sectionRows(st, s, v) {
   let base = v.rows;
@@ -311,7 +313,8 @@ function sectionRows(st, s, v) {
     if (V.q === 'dropped') base = v.hasNewDrop ? v.dropped.map((r) => ({ ...r, isDropped: true })) : [];
   }
   let rej = 0;
-  if (s.kind !== 'status' && !V.showRej[s.key]) { const keep = base.filter((r) => !r.rej); rej = base.length - keep.length; base = keep; }
+  // 1.8.21: while Status ▾ filters, it alone decides (no "rejected hidden" line)
+  if (s.kind !== 'status' && !V.showRej[s.key] && !V.stPick.size) { const keep = base.filter((r) => !r.rej); rej = base.length - keep.length; base = keep; }
   const stShow = s.kind === 'status' ? null : shownStatuses(st);
   const fr = SC.applyFilter(base, V.f, { cols: v.cols, statuses: stShow, statusOf: (r) => r.mark?.st || 'none' });
   return { rows: fr.rows, rej, noData: fr.noData, total: base.length };
@@ -329,7 +332,7 @@ function sectionsOf(st) {
 export function render(ctx) {
   CTX = ctx; const st = ctx.store.state; const today = ctx.today(); const sc = st.scans;
   restore();
-  for (const id of [...V.stHide]) if (id === 'none' || !SC.statusOf(st, id)) V.stHide.delete(id);
+  for (const id of [...V.stPick]) if (!SC.statusOf(st, id)) V.stPick.delete(id);
   document.body.classList.toggle('tj-nomenu', menuHidden());
   const anything = sc.runs.length || (sc.lists || []).length || (sc.folders || []).length || Object.keys(sc.marks || {}).length;
   if (!anything) return h('div', { class: 'scans' }, h('header', { class: 'pg-head sc-head' }, h('div', null, h('div', { class: 'eyebrow' }, 'Trade'), h('h1', null, 'Scans')),
@@ -490,10 +493,10 @@ function panel(ctx, st, built, flat, info, today) {
   // Status ▾ · Select · Finviz ↗ (shown when the mouse is on the head; kept while Select is on or some statuses are hidden)
   const ticked = flat.filter((x) => V.ticked.has(x.r.t)).map((x) => x.r.t);
   const tickers = SC.finvizTickers(V.selMode ? ticked : flat.map((x) => x.r.t));
-  const nHid = V.stHide.size; const nAll = SC.statusesOf(st).length;
+  const nHid = V.stPick.size;
   const warn = staleWarn(); // 1.8.20: the list has no RS heading, so the ◆ sits here (kept visible while it shows)
   p.append(h('div', { class: 'sc-subrow' + (V.selMode || nHid || warn ? ' keep' : '') }, warn ? h('span', { class: 'sc-mwarn', 'data-tip': warn.dataset.tip }, '◆ RS') : null, h('span', { class: 'spacer' }),
-    V.tab !== 'status' ? h('button', { type: 'button', class: 'sc-qp' + (nHid ? ' on' : ''), 'aria-haspopup': 'menu', 'data-tip': 'Show stocks by status', onClick: (e) => { e.stopPropagation(); statusShowMenu(ctx, e.currentTarget); } }, nHid ? `Status · ${nAll - nHid} of ${nAll}` : 'Status', h('span', { class: 'sc-car', 'aria-hidden': 'true' }, '▾')) : null,
+    V.tab !== 'status' ? h('button', { type: 'button', class: 'sc-qp' + (nHid ? ' on' : ''), 'aria-haspopup': 'menu', 'data-tip': 'Show stocks by status', onClick: (e) => { e.stopPropagation(); statusShowMenu(ctx, e.currentTarget); } }, stLabel(st), h('span', { class: 'sc-car', 'aria-hidden': 'true' }, '▾')) : null,
     h('button', { type: 'button', class: 'sc-qp' + (V.selMode ? ' on' : ''), 'data-tip': 'Tick stocks to open only those in Finviz', onClick: () => { V.selMode = !V.selMode; V.ticked = new Set(); ctx.redraw(); } }, V.selMode ? 'Done' : 'Select'),
     tickers.length ? h('a', { class: 'sc-qp', href: SC.finvizListUrl(tickers), target: '_blank', rel: 'noopener', 'data-tip': V.selMode ? 'Open only the ticked stocks in Finviz' : `Open the ${plural(tickers.length, 'stock')} shown in Finviz` }, 'Finviz' + (V.selMode ? ' ' + tickers.length : '') + ' ↗')
       : h('button', { type: 'button', class: 'sc-qp', disabled: true, 'data-tip': V.selMode ? 'Tick some stocks first' : 'No stocks shown' }, 'Finviz ↗')));
@@ -597,10 +600,10 @@ function statusShowMenu(ctx, anchor) {
   const st = ctx.store.state;
   openPop(anchor, 'Show by status', (m) => {
     m.classList.add('sc-smenu');
-    m.append(h('div', { class: 'sc-smh' }, h('b', null, 'Show'), h('span', { class: 'spacer' }), V.stHide.size ? h('button', { type: 'button', class: 'linkish', onClick: () => { V.stHide.clear(); ctx.redraw(); statusShowMenu(ctx, document.querySelector('.sc-subrow .sc-qp') || anchor); } }, 'Show all') : null));
+    m.append(h('div', { class: 'sc-smh' }, h('b', null, 'Show'), h('span', { class: 'spacer' }), V.stPick.size ? h('button', { type: 'button', class: 'linkish', onClick: () => { V.stPick.clear(); ctx.redraw(); statusShowMenu(ctx, document.querySelector('.sc-subrow .sc-qp') || anchor); } }, 'Show all') : null));
     m.append(h('div', { class: 'sc-pills' }, SC.statusesOf(st).map((x) => [x.id, x.name, x.color]).map(([id, n, col]) => { // his wish 28-11-2026: no "No status" pill (stocks without a status always show)
-      const on = !V.stHide.has(id);
-      return h('button', { type: 'button', class: 'sc-pill c-' + col + (on ? ' on' : ''), 'aria-pressed': String(on), onClick: () => { if (on) V.stHide.add(id); else V.stHide.delete(id); ctx.redraw(); statusShowMenu(ctx, document.querySelector('.sc-subrow .sc-qp') || anchor); } }, id !== 'none' ? dot(col) : null, n);
+      const on = V.stPick.has(id); // 1.8.21: marked = filter on this status
+      return h('button', { type: 'button', class: 'sc-pill c-' + col + (on ? ' on' : ''), 'aria-pressed': String(on), onClick: () => { if (on) V.stPick.delete(id); else V.stPick.add(id); ctx.redraw(); statusShowMenu(ctx, document.querySelector('.sc-subrow .sc-qp') || anchor); } }, id !== 'none' ? dot(col) : null, n);
     })));
     m.append(h('div', { class: 'note sc-mnote' }, 'Rejected stays hidden in scans and lists unless you show it.'));
   }, true);
@@ -662,11 +665,11 @@ function tablePanel(ctx, st, built, cur, info, today) {
   const head = pickHead(ctx, st, built);
   const flat = built.flatMap((b) => b.rows.map((r) => ({ r, key: b.s.key, s: b.s })));
   const tickers = SC.finvizTickers(V.selMode ? flat.filter((x) => V.ticked.has(x.r.t)).map((x) => x.r.t) : flat.map((x) => x.r.t));
-  const nHid = V.stHide.size; const nAll = SC.statusesOf(st).length;
+  const nHid = V.stPick.size;
   head.append(...[
     isCmp ? h('div', { class: 'sc-parts2 inline' }, [['inall', 'In all'], ['some', 'In some'], ['one', 'Only one']].filter(([k]) => !(k === 'some' && (v0.N || 0) < 3)).map(([k, l]) => h('button', { type: 'button', class: part === k ? 'on' : '', onClick: () => { V.part[built[0].s.cmp.id] = k; ctx.redraw(); } }, l))) : null,
     h('span', { class: 'sc-ttools' + (V.selMode || nHid ? ' keep' : '') },
-      V.tab !== 'status' ? h('button', { type: 'button', class: 'sc-qp' + (nHid ? ' on' : ''), onClick: (e) => { e.stopPropagation(); statusShowMenu(ctx, e.currentTarget); } }, nHid ? `Status · ${nAll - nHid} of ${nAll}` : 'Status', h('span', { class: 'sc-car' }, '▾')) : null,
+      V.tab !== 'status' ? h('button', { type: 'button', class: 'sc-qp' + (nHid ? ' on' : ''), onClick: (e) => { e.stopPropagation(); statusShowMenu(ctx, e.currentTarget); } }, stLabel(st), h('span', { class: 'sc-car' }, '▾')) : null,
       h('button', { type: 'button', class: 'sc-qp' + (V.selMode ? ' on' : ''), onClick: () => { V.selMode = !V.selMode; V.ticked = new Set(); ctx.redraw(); } }, V.selMode ? 'Done' : 'Select'),
       V.tab === 'scans' || V.tab === 'compare' ? h('button', { type: 'button', class: 'sc-qp', 'aria-haspopup': 'menu', onClick: (e) => { e.stopPropagation(); columnsMenu(ctx, e.currentTarget, cols, shown); } }, 'Columns') : null, // his wish 28-11-2026: not in My lists and Status
       tickers.length ? h('a', { class: 'sc-qp', href: SC.finvizListUrl(tickers), target: '_blank', rel: 'noopener' }, 'All in Finviz ↗') : null)].filter(Boolean));
@@ -1021,7 +1024,7 @@ async function newStatusDialog(ctx) {
 async function deleteStatusDialog(ctx, x) {
   const n = Object.values(ctx.store.state.scans.marks || {}).filter((m) => m.st === x.id).length;
   const ok = await dialog({ title: `Delete the status ${x.name}?`, ok: 'Delete', danger: true, body: para(`${n ? `Its ${plural(n, 'stock')} will have no status. ` : ''}It moves to the Trash for ${A.trashText(ctx.store.state)}, so you can restore it with its stocks.`, '') });
-  if (!ok) return; V.stHide.delete(x.id); const r = ctx.act((d) => A.deleteStatus(d, x.id), { label: 'delete status', now: true }); if (r.ok) toast(`${x.name} moved to the Trash.`, 'Undo', () => ctx.store.undo()); else toast(r.error); ctx.redraw();
+  if (!ok) return; V.stPick.delete(x.id); const r = ctx.act((d) => A.deleteStatus(d, x.id), { label: 'delete status', now: true }); if (r.ok) toast(`${x.name} moved to the Trash.`, 'Undo', () => ctx.store.undo()); else toast(r.error); ctx.redraw();
 }
 
 // ---------------------------------------------------------------- scanners and comparisons
