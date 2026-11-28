@@ -757,3 +757,10 @@ export function editFvScreen(st, id, name, address) {
 }
 export function deleteFvScreen(st, id) { const sc = scansOf(st); sc.fvScreens ??= []; const i = sc.fvScreens.findIndex((y) => y.id === id); if (i < 0) return err('Not found.'); sc.fvScreens.splice(i, 1); return ok(); }
 export function markFvFetched(st, id, date) { const x = (st.scans?.fvScreens || []).find((y) => y.id === id); if (x) x.last = date; return ok(); }
+// 1.8.20 (agreed 28-11-2026): the address of his Finviz "knowledge" screen for the Whole market row (filters only, never the key).
+// Saved in the journal so every computer gets it; the downloaded data itself stays in each browser (never in this file).
+export function setFvMarket(st, address) {
+  const sc = scansOf(st); if (!address || !String(address).trim()) return sc.fvMarket?.q ? ok({ market: sc.fvMarket }) : err('Paste the address of your whole-market screen.');
+  const q = SC.finvizQuery(address); if (!q.ok) return q;
+  sc.fvMarket = { q: q.q }; return ok({ market: sc.fvMarket, warn: q.warn });
+}

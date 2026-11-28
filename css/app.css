@@ -1706,3 +1706,10 @@ body.sc-dragging,body.sc-dragging *{cursor:grabbing !important;user-select:none}
 .sc-fsel.has{border-color:var(--accent);background:var(--infobg)}
 .sc-fpop.wide{width:840px}
 .sc-fpop.wide .sc-frows{display:grid;grid-template-columns:1fr 1fr;column-gap:28px}
+/* 1.8.20 whole market (agreed 28-11-2026): Whole market row on top of Get scans from Finviz, the orange ◆ when the data is old */
+.sc-fvrow.sc-fvmk{border-bottom:2px solid var(--line);padding-bottom:8px;margin-bottom:2px}
+.sc-fvbad{color:var(--neg)}
+.sc-mwarn{color:var(--warn);font-weight:700;margin-right:4px;cursor:default}
+.sc-subrow .sc-mwarn{font-size:11.5px}
+.sc-tip{white-space:pre-line}
+.sc-fvmk label{white-space:nowrap}

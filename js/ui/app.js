@@ -145,7 +145,8 @@ function start(state, isNew) {
   if (isNew || !state.capital.start) ctx.route = 'capital', ctx.params = { first: true };
   // 1.8.13: emptying the Trash is a background chore; if a damaged file makes it fail, the program still opens (Backups stay reachable)
   if (!ctx.readOnly) { try { ctx.store.run((d) => A.purgeTrash(d), { label: 'Trash emptied', noUndo: true }); } catch (e) { console.error(e); } } // items older than his Trash days (1.8.15 setting, 15 by default)
-  draw();
+  draw();  // 1.8.20: the whole-market snapshot of this browser, and its daily download (never touches the journal file; a failure never stops the program)
+  scans.marketStart(ctx).catch((e) => console.error(e));
 }
 
 // ------------------------------------------------------------- timers, lock, token, backups

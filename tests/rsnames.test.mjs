@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as A from '../js/actions.js';
 import * as SC from '../js/scans.js';
+import * as M from '../js/market.js';
 import { emptyState, APP_VERSION } from '../js/model.js';
 
 const P = SC.PERF_COLS;
@@ -30,10 +31,11 @@ test('a Finviz fetch with every performance column gets RS from Quarter, Half Ye
     { s: 'BBB', v: ['2', 'BBB', '9.00%', '1%', '10.00%', '10.00%', '50%', '1%', '10.00%', ''] },
     { s: 'CCC', v: ['3', 'CCC', '0.00%', '1%', '20.00%', '', '1%', '1%', '', ''] }];
   assert.ok(A.addScanRun(st, { scanner: 'W1-1M', date: '2026-11-25', cols, rows }).ok);
+  SC.setMarket(M.marketOf({ v: 1, fetchedAt: 1, cols, rows })); // 1.8.20: the same columns, read from the whole-market snapshot
   const v = SC.sourceView(st, { kind: 'scanner', name: 'W1-1M' }, '2026-11-25');
   const rs = Object.fromEntries(v.rows.map((r) => [r.t, r.rs]));
   // scores: AAA (60+40+60)/4 = 40, CCC 3M only = 20, BBB (20+10+10)/4 = 10 → ranks 99, 50, 1
   assert.deepEqual(rs, { AAA: 99, CCC: 50, BBB: 1 });
   assert.deepEqual(v.rows.find((r) => r.t === 'AAA').earnings, { days: 8, iso: '2026-12-03' });
-  assert.notEqual(APP_VERSION, '1.8.15');
+  assert.notEqual(APP_VERSION, '1.8.15'); SC.setMarket(null);
 });

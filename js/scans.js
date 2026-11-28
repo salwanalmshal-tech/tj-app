@@ -1,7 +1,7 @@
 // 1.8.0 — Scans tab: pure logic (no page code here, so it can be tested on its own).
 // His choices (2026-11-22): every scan run is kept as its own dated list, grouped by scanner; the comparison opens with the
 // newest run of every scanner ticked and shows only stocks found in ALL ticked runs; a status per stock (Watching / Near
-// buy / Rejected + reason chips) is kept across scans; RS (scan) rank among the scanned stocks; marks Open / Traded before /
+// buy / Rejected + reason chips) is kept across scans; RS rank (1.8.20: against the whole market); marks Open / Traded before /
 // Seen N× / Earnings in N days; "Download for TradingView" takes only the Near buy stocks; full runs kept 90 days (Settings).
 
 export const PAYLOAD_TAG = 'TJSCAN1';
@@ -45,7 +45,7 @@ export function pctNum(text) {
   const s = String(text).replace(/[−–]/g, '-').replace(/[%+\s\u202f\u00a0]/g, '').replace(/,/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null; const v = Number(s); return Number.isFinite(v) ? v : null;
 }
-const findCol = (cols, re) => cols.findIndex((c) => re.test(c));
+export const findCol = (cols, re) => cols.findIndex((c) => re.test(c)); // 1.8.20: also used by market.js
 // 1.8.9: Finviz names too (Performance view: Perf Quart, Perf Half, Perf Year)
 // 1.8.16: the Finviz export (his helper) uses long names: "Performance (Quarter)", "Performance (Half Year)", "Performance (Year)"
 // (his export 25-11-2026, see releases/finviz-export-columns.md). "3 Minutes" / "3 Years" / "YTD" must never count as 3M or 1Y.
@@ -84,22 +84,27 @@ export function runsByScanner(st) {
 // default ticks: the newest run of every scanner
 export const defaultPick = (st) => runsByScanner(st).map((g) => g.runs[0].id);
 
-// rows for a set of tickers, RS ranked among every stock in the given runs (shared by "common" and "what changed")
+// 1.8.20 (agreed 28-11-2026, releases/whole-market-decisions.md): RS is the rank against the WHOLE MARKET (his "knowledge"
+// snapshot, kept in the browser, see market.js). It replaces the rank among the stocks of the scans shown. No snapshot → "–"
+// (never a number from another calculation); a stock that is not in the snapshot → "–" too. rsWhy tells the screen why.
+let MARKET = null;
+export function setMarket(m) { MARKET = m || null; }
+export const marketNow = () => MARKET;
+export const rsOf = (t) => { if (!MARKET) return { rs: null, rsWhy: 'none' }; const k = finvizTicker(t); return MARKET.tickers.has(k) ? { rs: MARKET.ranks.get(k) ?? null, rsWhy: null } : { rs: null, rsWhy: 'out' }; };
+// rows for a set of tickers (shared by "common" and "what changed"); RS from the whole market (1.8.20)
 function buildRows(st, runs, tickers, today) {
   const rejSet = rejIds(st);
   const sets = runs.map((r) => new Set(r.rows.map((x) => tickerOf(x.s))));
   const universe = new Set(sets.flatMap((x) => [...x]));
   const newestFirst = [...runs].sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
   const valueOf = (t, re) => { for (const r of newestFirst) { const v = cellOf(r, t, re); if (v !== null && v !== '') return v; } return null; };
-  const scores = new Map([...universe].map((t) => [t, rsScore(pctNum(valueOf(t, PERF.m3)), pctNum(valueOf(t, PERF.m6)), pctNum(valueOf(t, PERF.y1)))]));
-  const ranks = rsRanks(scores);
   const cols = [...new Set(newestFirst.flatMap((r) => r.cols || []))].filter((c) => !/^symbol$/i.test(c));
   const rows = tickers.map((t) => {
     const src = newestFirst.find((r) => r.rows.some((x) => tickerOf(x.s) === t));
     let full = src ? src.rows.find((x) => tickerOf(x.s) === t).s : fullOf(st, t); if (!full.includes(':')) full = fullOf(st, t);
     const vals = Object.fromEntries(cols.map((c) => { for (const r of newestFirst) { const i = (r.cols || []).indexOf(c); if (i < 0) continue; const x = r.rows.find((y) => tickerOf(y.s) === t); if (x && x.v?.[i]) return [c, x.v[i]]; } return [c, '']; }));
     const mark = st.scans?.marks?.[t] || null;
-    return { t, full, rs: ranks.get(t) ?? null, vals, mark, rej: !!mark && rejSet.has(mark.st), earnings: earningsDays(valueOf(t, EARN), today), earningsText: valueOf(t, EARN), chg: null };
+    return { t, full, ...rsOf(t), vals, mark, rej: !!mark && rejSet.has(mark.st), earnings: earningsDays(valueOf(t, EARN), today), earningsText: valueOf(t, EARN), chg: null };
   });
   return { rows, cols, universe: universe.size };
 }

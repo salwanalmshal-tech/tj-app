@@ -1,10 +1,12 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import * as SC from '../js/scans.js'; import * as A from '../js/actions.js'; import { emptyState, migrate, dataProblems, MIGRATE_NOTES } from '../js/model.js';
+import * as SC from '../js/scans.js'; import * as M from '../js/market.js'; import * as A from '../js/actions.js'; import { emptyState, migrate, dataProblems, MIGRATE_NOTES } from '../js/model.js';
 
 const payload = (o) => SC.PAYLOAD_TAG + JSON.stringify(o);
 const COLS = ['Symbol', 'Price', 'Perf % 3M', 'Perf % 6M', 'Perf % 1Y', 'Upcoming earnings date', 'Sector'];
 const row = (s, p3, p6, p1, earn = '', sector = 'Tech') => ({ s, v: ['', '10', p3, p6, p1, earn, sector] });
 const fresh = () => migrate(emptyState());
+// 1.8.20: RS is ranked against the whole-market snapshot; in these tests the given stocks are "the whole market"
+const market = (cols, rows) => SC.setMarket(M.marketOf({ v: 1, fetchedAt: 1, asOf: '2026-11-27', cols, rows }));
 
 test('paste: TJ Collect text is read; bad symbols left out; duplicates once', () => {
   const p = SC.parsePaste(payload({ scanner: 'Breakout', date: '2026-11-22', cols: COLS, rows: [row('NASDAQ:NVDA', '10%', '', ''), row('NASDAQ:NVDA', '1', '', ''), { s: '<img>', v: [] }], shown: 5 }));
@@ -28,6 +30,7 @@ test('compare: only stocks in ALL ticked runs; order New, then decided, then Rej
   A.addScanRun(st, { scanner: 'S2', date: '2026-11-22', cols: COLS, rows: [row('NASDAQ:AAA', '40', '', ''), row('NYSE:BBB', '20', '', ''), row('NYSE:CCC', '5', '', '')] });
   A.addScanRun(st, { scanner: 'S3', date: '2026-11-21', cols: [], rows: [{ s: 'AAA', v: [] }, { s: 'BBB', v: [] }, { s: 'CCC', v: [] }, { s: 'DDD', v: [] }] });
   A.setScanMark(st, 'CCC', { status: 'near', date: '2026-11-22' }); A.setScanMark(st, 'AAA', { status: 'rej', reasons: ['rj-ext', 'nope'], other: ' late ', date: '2026-11-22' });
+  market(COLS, [row('AAA', '40', '', ''), row('BBB', '20', '', ''), row('CCC', '5', '', ''), row('ONLY1', '90', '', '')]);
   const pick = SC.defaultPick(st); assert.equal(pick.length, 3);
   const c = SC.compare(st, pick, '2026-11-22');
   assert.deepEqual(c.rows.map((r) => r.t), ['BBB', 'CCC', 'AAA']);
@@ -35,6 +38,7 @@ test('compare: only stocks in ALL ticked runs; order New, then decided, then Rej
   assert.deepEqual(st.scans.marks.AAA.reasons, ['rj-ext']); assert.equal(st.scans.marks.AAA.other, 'late');
   assert.equal(c.rows.find((r) => r.t === 'AAA').rs, 66); // 3rd of the 4 with numbers (ONLY1 90 is the strongest): 1 + 98 x 2/3
   assert.equal(SC.seenCount(st, 'AAA', '2026-11-22'), 2); // 2 days (21st and 22nd), not 3 runs
+  SC.setMarket(null); assert.equal(SC.compare(st, pick, '2026-11-22').rows.find((r) => r.t === 'AAA').rs, null); // no snapshot: "–", never the scan rank
 });
 test('same scanner twice on a day: replace removes the first one, keep both keeps it', () => {
   const st = fresh(); const one = { scanner: 'S1', date: '2026-11-22', rows: [{ s: 'AAA', v: [] }] };
@@ -196,9 +200,11 @@ test('Finviz: page 1 starts a scan, page 2 joins it, RS reads Perf Quart / Half 
   const j = A.joinFinvizPage(st, r1.id, { cols, rows: [{ s: 'NVDA', v: ['21', 'NVDA', '1%', '5%', '5%', '5%', ''] }, { s: 'AAPL', v: [] }], page: 2, shown: 23 });
   assert.equal(j.data.added, 1); assert.deepEqual(r1.fvPages, [1, 2]); assert.equal(r1.rows.length, 3);
   assert.equal(A.joinFinvizPage(st, r1.id, { cols, rows: [], page: 2 }).ok, false);
+  market(cols, [...p1.rows, { s: 'NVDA', v: ['21', 'NVDA', '1%', '5%', '5%', '5%', ''] }]);
   const v = SC.sourceView(st, { kind: 'scanner', name: 'FV breakout' }, '2026-11-23');
   assert.equal(v.rows.find((r) => r.t === 'AAPL').rs, 99); assert.deepEqual(v.rows.find((r) => r.t === 'AAPL').earnings, { days: 3, iso: '2026-11-26' });
   assert.equal(SC.earningsDays('Feb 03/b', '2026-11-23').iso, '2027-02-03');
+  SC.setMarket(null);
 });
 test('Finviz tickers take the exchange from a TradingView scan when there is one', () => {
   const st = fresh(); A.addScanRun(st, { scanner: 'TV', date: '2026-11-22', rows: [r2('NASDAQ:AAPL')] }); A.addScanRun(st, { scanner: 'FV', date: '2026-11-23', rows: [{ s: 'AAPL', v: [] }, { s: 'ZZZ', v: [] }] });
@@ -233,6 +239,7 @@ test('A4 his own order inside a scanner: saved, new stocks first, dropped leave,
   const st = fresh();
   A.addScanRun(st, { scanner: 'W1', date: '2026-11-26', cols: COLS, rows: [row('AAA', '30%', '', ''), row('BBB', '20%', '', ''), row('CCC', '10%', '', '')] }, { today: '2026-11-26' });
   A.addScanRun(st, { scanner: 'W1', date: '2026-11-27', cols: COLS, rows: [row('AAA', '30%', '', ''), row('CCC', '10%', '', ''), row('DDD', '50%', '', '')] }, { today: '2026-11-27' });
+  market(COLS, [row('AAA', '30%', '', ''), row('BBB', '20%', '', ''), row('CCC', '10%', '', ''), row('DDD', '50%', '', '')]);
   const v0 = SC.sourceView(st, { kind: 'scanner', name: 'W1' }, '2026-11-27'); assert.deepEqual(v0.rows.map((r) => r.t), ['DDD', 'AAA', 'CCC']); assert.equal(v0.own, false);
   assert.equal(A.setScannerOwnOrder(st, 'W1', ['CCC', 'AAA', 'BBB']).ok, true);
   const v = SC.sourceView(st, { kind: 'scanner', name: 'W1' }, '2026-11-27');
@@ -242,6 +249,7 @@ test('A4 his own order inside a scanner: saved, new stocks first, dropped leave,
   A.setScannerOwnOrder(st, 'W1-1M', null); assert.equal(st.scans.own['W1-1M'], undefined);
   assert.deepEqual(dataProblems(st), []);
   st.scans.own = { W1: 'x' }; assert.ok(dataProblems(st).some((p) => /own order/.test(p)));
+  SC.setMarket(null);
 });
 test('A4 his own order: a rejected stock stays last (and hidden on screen)', () => {
   const st = fresh();

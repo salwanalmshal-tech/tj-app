@@ -16,6 +16,8 @@ import * as C from '../calc.js';
 import * as A from '../actions.js';
 import * as SC from '../scans.js';
 import { STATUS_COLORS } from '../model.js';
+import * as MKT from '../market.js';
+import { MK, load as mkLoad, download as mkDownload, refresh as mkRefresh, autoDue, lastFailed } from './market.js';
 
 const V = { tab: 'scans', tabs: ['scans', 'compare', 'lists', 'status'], pick: { scans: null, compare: null, status: null }, list: null, sel: null, view: 'chart', pw: 400, focus: false,
   f: SC.emptyFilter(), fOpen: false, fAdded: [], earnN: 7, stHide: new Set(), q: 'all', selMode: false, ticked: new Set(), showRej: {}, part: {}, day: {} };
@@ -28,6 +30,12 @@ const menuHidden = () => { try { return localStorage.getItem('tj-scans-nomenu') 
 // 1.8.10: his Finviz Elite chart page (daily, his 1h1v layout, his screener in the sidebar); only the ticker changes. Finviz writes BRK.B as BRK-B.
 const fvUrl = (r) => 'https://elite.finviz.com/charts?t=' + encodeURIComponent(SC.finvizTicker(r.t)) + '&p=d&l=1h1v&sidebar=screener&screener=154772492'; // 154772492 = his W1-1M screen
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// 1.8.20 whole market (agreed 28-11-2026): texts for the RS heading, the "–" and the orange ◆
+const thou = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const RS_MEANS = 'RS: strength over 3, 6 and 12 months, ranked 1–99 against every stock in the whole market.';
+function rsHeadTip() { const m = SC.marketNow(); return RS_MEANS + '\n' + (m ? `RS against the whole market · ${m.asOf ? dmy(m.asOf) : '–'} · ${thou(m.count)} stocks` : 'No whole-market data yet. Open ⟳ Finviz → Whole market.'); }
+const rsDashTip = (r) => (r.rs !== null ? null : r.rsWhy === 'out' ? 'Not in the whole-market data' : r.rsWhy === 'none' ? 'No whole-market data yet' : null);
+function staleWarn() { if (!MK.snap || !MKT.isStale(MK.snap, Date.now())) return null; return h('span', { class: 'sc-mwarn', 'data-tip': `Whole market data is from ${dmy(MK.snap.asOf)}. Open ⟳ Finviz to update.` }, '◆'); }
 const COLOR_NAME = { blue: 'Blue', green: 'Green', amber: 'Amber', red: 'Red', grey: 'Grey', purple: 'Purple', teal: 'Teal', pink: 'Pink', yellow: 'Yellow', black: 'Black' };
 // each colour belongs to one status (his rule 28-11-2026): who uses a colour
 const colorUser = (st, c, except) => SC.statusesOf(st).find((x) => x.color === c && x.id !== except);
@@ -483,7 +491,8 @@ function panel(ctx, st, built, flat, info, today) {
   const ticked = flat.filter((x) => V.ticked.has(x.r.t)).map((x) => x.r.t);
   const tickers = SC.finvizTickers(V.selMode ? ticked : flat.map((x) => x.r.t));
   const nHid = V.stHide.size; const nAll = SC.statusesOf(st).length;
-  p.append(h('div', { class: 'sc-subrow' + (V.selMode || nHid ? ' keep' : '') }, h('span', { class: 'spacer' }),
+  const warn = staleWarn(); // 1.8.20: the list has no RS heading, so the ◆ sits here (kept visible while it shows)
+  p.append(h('div', { class: 'sc-subrow' + (V.selMode || nHid || warn ? ' keep' : '') }, warn ? h('span', { class: 'sc-mwarn', 'data-tip': warn.dataset.tip }, '◆ RS') : null, h('span', { class: 'spacer' }),
     V.tab !== 'status' ? h('button', { type: 'button', class: 'sc-qp' + (nHid ? ' on' : ''), 'aria-haspopup': 'menu', 'data-tip': 'Show stocks by status', onClick: (e) => { e.stopPropagation(); statusShowMenu(ctx, e.currentTarget); } }, nHid ? `Status · ${nAll - nHid} of ${nAll}` : 'Status', h('span', { class: 'sc-car', 'aria-hidden': 'true' }, '▾')) : null,
     h('button', { type: 'button', class: 'sc-qp' + (V.selMode ? ' on' : ''), 'data-tip': 'Tick stocks to open only those in Finviz', onClick: () => { V.selMode = !V.selMode; V.ticked = new Set(); ctx.redraw(); } }, V.selMode ? 'Done' : 'Select'),
     tickers.length ? h('a', { class: 'sc-qp', href: SC.finvizListUrl(tickers), target: '_blank', rel: 'noopener', 'data-tip': V.selMode ? 'Open only the ticked stocks in Finviz' : `Open the ${plural(tickers.length, 'stock')} shown in Finviz` }, 'Finviz' + (V.selMode ? ' ' + tickers.length : '') + ' ↗')
@@ -560,7 +569,7 @@ function stockRow(ctx, st, r, s, info, zone) {
     r.earnings && r.earnings.days >= 0 && r.earnings.days <= 7 ? h('span', { class: 'sc-tag earn', 'data-tip': `Earnings in ${r.earnings.days} days (${dmy(r.earnings.iso)})` }, `E ${r.earnings.days}d`) : null,
     h('span', { class: 'sc-sp' }),
     ss && s.kind !== 'status' ? h('span', { class: 'sc-stw c-' + ss.color }, ss.name) : null,
-    h('span', { class: 'sc-lirs' + (r.rs !== null && r.rs >= 80 ? ' sc-strong' : ''), 'data-tip': 'RS: strength vs the market (1–99)' }, r.rs ?? '–'),
+    h('span', { class: 'sc-lirs' + (r.rs !== null && r.rs >= 80 ? ' sc-strong' : ''), 'data-tip': rsDashTip(r) || 'RS: strength vs the market (1–99)' }, r.rs ?? '–'),
     h('button', { type: 'button', class: 'sc-dd', 'aria-haspopup': 'menu', 'aria-label': `Status and lists of ${r.t}`, 'data-tip': 'Status and lists', disabled: ctx.readOnly, onClick: (e) => { e.stopPropagation(); V.sel = { t: r.t, key: s.key }; stockMenu(ctx, [r], e.currentTarget, s); } }, '▼'));
   if (V.selMode || ctx.readOnly) return el;
   if (s.kind === 'list') draggable(el, el, { zones: () => [...document.querySelectorAll('.sc-dz[data-kind="list"]')], items: (z) => [...z.querySelectorAll(':scope > .sc-li, :scope > .sc-ph')],
@@ -675,14 +684,14 @@ function tablePanel(ctx, st, built, cur, info, today) {
         V.selMode ? h('td', { class: 'sc-tk' }, h('input', { type: 'checkbox', 'aria-label': 'Tick ' + r.t, checked: V.ticked.has(r.t), onChange: () => tick(ctx, r.t) })) : null,
         h('td', null, h('div', { class: 'sc-sym' }, h('span', { class: 'sc-flag c-' + (ss ? ss.color : 'none') }), h('b', null, r.t), r.isNew ? h('span', { class: 'sc-tag new' }, 'New') : null, r.isDropped ? h('span', { class: 'sc-tag drop' }, 'Dropped') : null, ...marks(st, r, info, today))),
         inCol ? h('td', { class: 'sc-tin' }, names) : null,
-        h('td', { class: 'r' + (r.rs !== null && r.rs >= 80 ? ' sc-strong' : '') }, r.rs ?? '–'),
+        h('td', { class: 'r' + (r.rs !== null && r.rs >= 80 ? ' sc-strong' : ''), 'data-tip': rsDashTip(r) }, r.rs ?? '–'),
         shown.map((c) => h('td', { class: 'r' }, r.vals?.[c] || '–')),
         h('td', { class: 'sc-stcell' }, h('button', { type: 'button', class: 'sc-stbtn', 'aria-haspopup': 'menu', 'aria-label': `Status of ${r.t}`, disabled: ctx.readOnly, onClick: (e) => { e.stopPropagation(); V.sel = { t: r.t, key: b.s.key }; stockMenu(ctx, [r], e.currentTarget, b.s); } }, statusText(st, r.mark), h('span', { class: 'sc-caret', 'aria-hidden': 'true' }, '▾')))));
     }
   }
   if (!flat.length) tb.append(h('tr', null, h('td', { colspan: String(span), class: 'sc-tempty' }, SC.filterCount(V.f) ? 'No stocks match the filter.' : 'No stocks here.')));
   const thead = h('tr', null, V.selMode ? h('th', { class: 'sc-tk' }, '') : null, h('th', null, 'Stock'), inCol ? h('th', null, 'In') : null,
-    h('th', { class: 'r', 'data-tip': 'RS: strength over 3, 6 and 12 months, ranked 1–99 against every stock in the scans shown.' }, 'RS'), shown.map((c) => h('th', { class: 'r' }, c)), h('th', null, 'Status'));
+    h('th', { class: 'r', 'data-tip': rsHeadTip() }, staleWarn(), 'RS'), shown.map((c) => h('th', { class: 'r' }, c)), h('th', null, 'Status'));
   wrap.append(h('div', { class: 'sc-tw' }, h('table', { class: 'sc-t' }, h('thead', null, thead), tb)), h('div', { class: 'note sc-foot' }, 'Double-click a row to see its chart.'));
   return wrap;
 }
@@ -1208,7 +1217,8 @@ async function helperDialog(ctx) {
   if (rebuild) return setupDialog(ctx, typeof cur.secret === 'string' && cur.secret.length >= 16 ? cur.secret : newSecret());
   return true;
 }
-async function screenDialog(ctx, x) {
+async function screenDialog(ctx, x, market = false) {
+  if (market) return marketDialog(ctx);
   const nm = h('input', { value: x?.name || '', maxlength: '60', 'aria-label': 'Name', placeholder: 'Breakout' });
   const ad = h('input', { value: '', 'aria-label': 'Finviz screener address', placeholder: x ? 'Leave empty to keep the same filters' : 'https://elite.finviz.com/screener?v=141&f=…' });
   setTimeout(() => (x ? nm : ad).focus(), 0); let res = null;
@@ -1220,6 +1230,43 @@ async function screenDialog(ctx, x) {
   if (res?.warn) toast(res.warn, null, null, 9000); else if (res && !x && !res.perf) toast('Saved. Tip: the Performance view gives RS.', null, null, 6000);
   return res;
 }
+// 1.8.20 (agreed 28-11-2026): the Whole market row's ✎ = the same window as a screener, without a name (it is part of TJ)
+async function marketDialog(ctx) {
+  const had = !!ctx.store.state.scans.fvMarket?.q;
+  const ad = h('input', { value: '', 'aria-label': 'Finviz screener address', placeholder: had ? 'Leave empty to keep the same filters' : 'https://elite.finviz.com/screener?v=151&f=…' });
+  setTimeout(() => ad.focus(), 0); let res = null;
+  await dialog({ title: 'Whole market', ok: 'Save', body: h('div', { style: { display: 'grid', gap: '10px' } },
+    field('Screener address (copy it from the browser bar on Finviz)', ad),
+    para('Use your whole-market screen in the Custom view with its 8 columns before you copy the address. Your key is never needed here.', 'note'),
+    para('Changed columns or filters in Finviz? Paste the new address here. Trade Journal keeps using the address it saved.', 'note')),
+    onOk: () => { const r = ctx.act((d) => A.setFvMarket(d, ad.value), { label: 'whole market screen', now: true }); if (!r.ok) return r.error; res = r.data; return true; } });
+  if (res?.warn) toast(res.warn, null, null, 9000);
+  return res;
+}
+const fvFetchQ = (q) => fvFetch(helperGet(), q);
+// 1.8.20: download the whole market by itself when it is due (TJ opens, or every 5 minutes while it is open). Quiet: no toast;
+// a failure is shown in the Whole market row. Needs the screen address (journal) and the helper (this browser).
+let MK_TIMER = null;
+export async function marketStart(ctx) {
+  // (review 28-11-2026) never redraw under his hands: wait while he drags, or a window, menu or the filter is open
+  const quiet = () => !document.body.classList.contains('sc-dragging') && !document.querySelector('.scrim, .sc-menu, .sc-fpop');
+  const show = () => { if (ctx.route !== 'scans') return; if (quiet()) ctx.redraw(); else setTimeout(show, 3000); };
+  if (!MK.loaded) { await mkLoad(); show(); }
+  const tick = async () => {
+    const q = ctx.store?.state?.scans?.fvMarket?.q; if (!q || !helperGet() || MK.busy) return;
+    if (await mkRefresh()) show(); // another window already downloaded it
+    if (!autoDue(Date.now(), q)) return;
+    await mkDownload(fvFetchQ, q); show();
+  };
+  clearInterval(MK_TIMER); MK_TIMER = setInterval(tick, 5 * 60000); tick();
+}
+function marketNote() {
+  const fm = CTX?.store.state.scans.fvMarket; if (!fm?.q) return 'Not set up yet';
+  const fail = lastFailed(); if (fail) return '■ Last download failed: ' + fail;
+  if (!MK.snap) return 'never fetched';
+  const day = new Date(MK.snap.fetchedAt); const d = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  return 'last: ' + (d === CTX.today() ? 'today' : dmy(d)) + ' · ' + thou(MK.snap.rows.length) + ' stocks';
+}
 async function fvGetDialog(ctx) {
   if (ctx.readOnly) return;
   if (!helperGet()) { const ok = await helperDialog(ctx); if (!ok) return; }
@@ -1230,26 +1277,34 @@ async function fvGetDialog(ctx) {
   const boxes = screens.map((x) => [x, h('input', { type: 'checkbox', 'aria-label': 'Get ' + x.name })]);
   // his wish 28-11-2026: one "All" box bottom left (ticked only when every screener is ticked; a click ticks all or unticks all). Nothing is ticked when the window opens (his choice B).
   const allBox = h('input', { type: 'checkbox', 'aria-label': 'Tick all screeners' });
-  const go = h('span'); const upd = () => { const n = boxes.filter(([, b]) => b.checked).length; go.textContent = n ? `${n} ticked` : 'Tick the screeners you want'; allBox.checked = n === boxes.length; };
+  const go = h('span'); let mBox = null; const upd = () => { const n = boxes.filter(([, b]) => b.checked).length + (mBox?.checked ? 1 : 0); go.textContent = n ? `${n} ticked` : 'Tick the screeners you want'; allBox.checked = boxes.length > 0 && boxes.every(([, b]) => b.checked); };
   boxes.forEach(([, b]) => b.addEventListener('change', upd)); upd();
   allBox.addEventListener('change', () => { for (const [, b] of boxes) b.checked = allBox.checked; upd(); });
   let action = null;
+  // 1.8.20: Whole market row on top (thin line under it); "All" does not tick it; no 🗑; ✎ only
+  const hasMk = !!st.scans.fvMarket?.q;
+  mBox = h('input', { type: 'checkbox', 'aria-label': 'Get the whole market', disabled: !hasMk || MK.busy });
+  mBox.addEventListener('change', upd);
+  const mNote = marketNote();
+  const mRow = h('div', { class: 'sc-fvrow sc-fvmk' }, h('label', null, mBox, ' ', h('b', null, 'Whole market')), h('span', { class: 'note' + (mNote.startsWith('■') ? ' sc-fvbad' : '') }, mNote),
+    h('button', { type: 'button', class: 'sc-micon', 'aria-label': 'Edit Whole market', title: 'Edit', onClick: () => { action = { k: 'market' }; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, '✎'), h('span', { class: 'sc-micon', 'aria-hidden': 'true' }));
   const rowEl = ([x, b]) => h('div', { class: 'sc-fvrow' }, h('label', null, b, ' ', h('b', null, x.name)), h('span', { class: 'note' }, x.last ? 'last: ' + (x.last === today ? 'today' : dmy(x.last)) : 'never fetched'),
     h('button', { type: 'button', class: 'sc-micon', 'aria-label': 'Edit ' + x.name, title: 'Edit', onClick: () => { action = { k: 'edit', x }; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, '✎'),
     h('button', { type: 'button', class: 'sc-micon del', 'aria-label': 'Delete ' + x.name, title: 'Delete', onClick: () => { action = { k: 'del', x }; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, '🗑'));
   const ok = await dialog({ title: 'Get scans from Finviz', ok: 'Get ticked', footLeft: h('label', { class: 'sc-fvall' }, allBox, ' All'), body: h('div', { style: { display: 'grid', gap: '8px' } },
-    h('div', { class: 'sc-fvlist' }, boxes.map(rowEl)), h('div', { class: 'note' }, go),
+    h('div', { class: 'sc-fvlist' }, mRow, boxes.map(rowEl)), h('div', { class: 'note' }, go),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn sm', onClick: () => { action = { k: 'add' }; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, '+ Add screener'),
       h('button', { type: 'button', class: 'linkish', onClick: () => { action = { k: 'helper' }; document.querySelector('.scrim .dlg-foot .btn:not(.pri)')?.click(); } }, 'Helper settings'))),
-    onOk: () => (boxes.some(([, b]) => b.checked) ? true : 'Tick at least one screener.') });
+    onOk: () => (boxes.some(([, b]) => b.checked) || mBox.checked ? true : 'Tick at least one screener.') });
   if (!ok) {
     if (action?.k === 'add') { await screenDialog(ctx, null); return fvGetDialog(ctx); }
+    if (action?.k === 'market') { await screenDialog(ctx, null, true); return fvGetDialog(ctx); }
     if (action?.k === 'edit') { await screenDialog(ctx, action.x); return fvGetDialog(ctx); }
     if (action?.k === 'helper') { await helperDialog(ctx); return fvGetDialog(ctx); }
     if (action?.k === 'del') { const y = await dialog({ title: `Delete the screener ${action.x.name}?`, ok: 'Delete', danger: true, body: para('Only its saved address in Trade Journal goes. Its scans stay.', '') }); if (y) ctx.act((d) => A.deleteFvScreen(d, action.x.id), { label: 'delete screener', now: true }); return fvGetDialog(ctx); }
     return;
   }
-  const pick = boxes.filter(([, b]) => b.checked).map(([x]) => x); const helper = helperGet(); const done = []; const failed = [];
+  const pick = boxes.filter(([, b]) => b.checked).map(([x]) => x); const helper = helperGet(); const done = []; const failed = []; const wantMk = mBox.checked;
   FETCHING = true; ctx.redraw(); // the ⟳ turns while it fetches
   for (let i = 0; i < pick.length; i++) {
     const x = pick[i]; toast(`Getting ${x.name} (${i + 1} of ${pick.length})…`, null, null, 20000);
@@ -1259,8 +1314,13 @@ async function fvGetDialog(ctx) {
     const res = ctx.act((d) => { const a = A.addScanRun(d, { scanner: x.name, date: today, cols: r.cols, rows: r.rows, shown: r.rows.length }, { replace: true, today }); if (a.ok) A.markFvFetched(d, x.id, today); return a; }, { label: 'Finviz ' + x.name, now: true });
     if (res.ok) done.push(`${x.name} ${r.rows.length}`); else failed.push(`${x.name}: ${res.error}`);
   }
+  if (wantMk) { // 1.8.20: last (the biggest download); a failure keeps the snapshot he has
+    toast('Getting the whole market…', null, null, 20000);
+    const r = await mkDownload(fvFetchQ, st.scans.fvMarket.q);
+    if (r.ok) done.push(`Whole market ${thou(r.count)}`); else failed.push(`Whole market: ${r.error}`);
+  }
   FETCHING = false;
-  if (done.length) focusKey(ctx, 'S:' + pick.find((x) => done.some((d) => d.startsWith(x.name + ' '))).name); else ctx.redraw();
+  if (done.length && pick.some((x) => done.some((d) => d.startsWith(x.name + ' ')))) focusKey(ctx, 'S:' + pick.find((x) => done.some((d) => d.startsWith(x.name + ' '))).name); else ctx.redraw();
   if (failed.length) dialog({ title: done.length ? 'Some screeners did not come' : 'Nothing came from Finviz', info: true, body: h('div', { style: { display: 'grid', gap: '6px' } }, done.length ? para('Got: ' + done.join(' · '), '') : null, h('ul', { class: 'sc-ul' }, failed.map((f) => h('li', null, f)))) });
   else toast(`Got from Finviz: ${done.join(' · ')}.`, null, null, 7000);
 }
