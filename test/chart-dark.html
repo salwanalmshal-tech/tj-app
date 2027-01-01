@@ -1,14 +1,21 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Chart test (temporary)</title>
-<style>body{margin:0;font:600 14px sans-serif;background:#888}h1{font-size:14px;margin:0;padding:6px 10px;height:16px}.r{display:flex;gap:6px;height:calc(100vh - 28px)}.r>div{flex:1;min-width:0}iframe{width:100%;height:100%;border:0;display:block}</style></head>
-<body><h1>Temporary test: light (left), the chart's own dark mode (right)</h1><div class="r" id="r"></div>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Chart test 2 (temporary)</title>
+<style>body{margin:0;background:#2a2e39;color:#ddd;font:600 14px sans-serif}.b{display:flex;gap:8px;align-items:center;padding:8px 10px;height:34px}button{font:700 15px sans-serif;width:44px;height:32px;border:1px solid #777;border-radius:8px;background:#3a3f4d;color:#fff;cursor:pointer}button.on{background:#2196F3}#c{height:calc(100vh - 50px)}iframe{width:100%;height:100%;border:0;display:block}</style></head>
+<body><div class="b" id="b"><span>Test 2. Which numbers show BOTH lines, and can you see MA 20?</span></div><div id="c"></div>
 <script type="module">
 import { chartUrl } from '../js/scans.js';
-const only = new URLSearchParams(location.search).get('only');
-for (const theme of ['light', 'dark']) {
-  if (only && only !== theme) continue;
-  const [base, hash] = chartUrl('NASDAQ:NVDA', location.href).split('#');
-  const cfg = JSON.parse(decodeURIComponent(hash)); cfg.theme = theme;
-  const d = document.createElement('div'); const f = document.createElement('iframe'); f.title = theme; f.src = base + '#' + encodeURIComponent(JSON.stringify(cfg)); d.append(f); document.getElementById('r').append(d);
-}
+const EMA = { id: 'MAExp@tv-basicstudies', inputs: { length: 10 } }, SMA = { id: 'MASimple@tv-basicstudies', inputs: { length: 20 } }, BLUE = '#2196F3';
+const V = {
+  1: { studies_overrides: { 'moving average.plot.color': BLUE } },
+  2: { studies: [EMA, { ...SMA, overrides: { 'plot.color': BLUE } }] },
+  3: { studies: [EMA, { ...SMA, styles: { plot_0: { color: BLUE } } }] },
+  4: { studies: [EMA, { id: 'BB@tv-basicstudies', inputs: { length: 20, mult: 0.001 } }] },
+  5: { studies: [EMA, { id: 'ENV@tv-basicstudies', inputs: { length: 20, percent: 0 } }] },
+  6: { backgroundColor: '#22262f' },
+};
+const [base, hash] = chartUrl('NASDAQ:NVDA', location.origin + location.pathname).split('#'); const cfg0 = JSON.parse(decodeURIComponent(hash));
+const box = document.getElementById('c'), bar = document.getElementById('b');
+function show(n) { const f = document.createElement('iframe'); f.title = 'Chart ' + n; f.src = base + '#' + encodeURIComponent(JSON.stringify({ ...cfg0, theme: 'dark', ...V[n] })); box.replaceChildren(f); bar.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === String(n))); }
+for (const n of Object.keys(V)) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => show(n); bar.append(b); }
+show('1');
 </script></body></html>
