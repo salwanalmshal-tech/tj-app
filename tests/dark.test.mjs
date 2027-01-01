@@ -19,6 +19,7 @@ test('light chart as before, dark chart with both lines and no studies_overrides
 test('every new rule at the end of the css is dark only, except the hidden list columns', () => {
   const tail = css.slice(css.indexOf('1.8.23 dark mode (releases/')).replace(/\/\*[\s\S]*?\*\//g, ''); const from = tail.slice(tail.indexOf('*/') + 2);
   const open = []; for (const m of from.matchAll(/([^{}]+)\{/g)) for (const x of m[1].trim().split(/,(?![^(]*\))/)) if (!x.trim().startsWith(':root[data-theme="dark"]')) open.push(x.trim());
+  assert.equal(/op-pg|\.pc-(sym|vals|small|size)|\.pcard \.cv/.test(from), false, 'Open positions keeps its own look in dark (his rule 01-01-2027)');
   assert.deepEqual(open, ['.themeb', '.themeb:hover', '.sc-lhd', '.sc-lx', '.sc-c1', '@container scpanel (max-width:364px)']);
 });
 test('the list finds its columns whatever the scanner calls them', () => {

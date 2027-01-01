@@ -50,7 +50,7 @@ export function render(ctx) {
   const inMarket = account > 0n ? D.pct(value, account) : null;
   const noStop = all.filter((l) => num(l.t.currentStop) === null).length;
 
-  const wrap = h('div', { class: 'op-pg', style: { display: 'flex', flexDirection: 'column', gap: '18px' } });
+  const wrap = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '18px' } });
   wrap.append(h('header', { class: 'pg-head' },
     h('div', null, h('div', { class: 'eyebrow' }, 'Daily workspace'), h('h1', null, 'Open positions'), h('p', { class: 'lead' }, 'Start with the trades that need attention.')),
     h('div', { class: 'acts' }, h('button', { class: 'btn pri big', disabled: ctx.readOnly || !st.capital.start, onClick: () => ctx.go('open-trade') }, '+ Open trade'))));

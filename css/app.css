@@ -1882,42 +1882,7 @@ body.sc-dragging,body.sc-dragging *{cursor:grabbing !important;user-select:none}
 :root[data-theme="dark"] .sc-lhd .sc-lmc,:root[data-theme="dark"] .sc-dz .sc-li .sc-lx.sc-lmc{flex:.5 0 74px}
 :root[data-theme="dark"] .sc-lhd .sc-lse,:root[data-theme="dark"] .sc-dz .sc-li .sc-lx.sc-lse{flex:1 1000 112px;min-width:0;text-overflow:ellipsis;overflow:hidden}
 @container scpanel (max-width:364px){:root[data-theme="dark"] .sc-lhd .sc-lse,:root[data-theme="dark"] .sc-dz .sc-li .sc-lx.sc-lse{display:none!important}}
-
-/* Open positions: cards in Finviz's style, his yes 01-01-2027 17:13 */
-:root[data-theme="dark"] main .op-pg .pg-head .lead,:root[data-theme="dark"] main .op-pg .pg-head .eyebrow{display:none}
-:root[data-theme="dark"] main .op-pg .pg-head h1{font-size:16px;font-weight:600;letter-spacing:0}
-:root[data-theme="dark"] main .op-pg .pg-head{align-items:center;margin:0}
-:root[data-theme="dark"] main .op-pg .btn.pri.big{height:28px;min-height:0;padding:0 12px;font-size:12px;font-weight:500;border-radius:6px}
-:root[data-theme="dark"] main .op-pg .metrics{gap:0;border:1px solid #4C5263;border-radius:6px;overflow:hidden}
-:root[data-theme="dark"] main .op-pg .metric{border:0!important;border-left:1px solid #4C5263!important;border-radius:0;padding:8px 12px;gap:2px;box-shadow:none}
-:root[data-theme="dark"] main .op-pg .metric:first-child{border-left:0!important}
-:root[data-theme="dark"] main .op-pg .metric .eyebrow{font-size:12px;font-weight:440;letter-spacing:0;text-transform:none;color:#C3C6D0}
-:root[data-theme="dark"] main .op-pg .metric .v{font-size:16px;font-weight:600;letter-spacing:0}
-:root[data-theme="dark"] main .op-pg .metric .d{font-size:12px}
-:root[data-theme="dark"] main .op-pg .metric .mbar{height:24px;border-radius:4px}
-:root[data-theme="dark"] main .op-pg .metric .mseg,:root[data-theme="dark"] main .op-pg .metric .mseg *{font-size:12px!important;font-weight:500!important}
-:root[data-theme="dark"] main .op-pg .cards-head h2{font-size:14px;font-weight:600}
-:root[data-theme="dark"] main .op-pg .cards-head .btn{height:28px;min-height:0;padding:0 10px;font-size:12px;font-weight:500;border-radius:6px;background:#353945;border:0}
-:root[data-theme="dark"] main .op-pg .cards-head .seg{border:0;background:none;padding:0;gap:4px;border-radius:0}
-:root[data-theme="dark"] main .op-pg .cards-head .seg-b{height:28px;border-radius:6px;font-size:12px;font-weight:500;border:1px solid transparent;color:#C3C6D0}
-:root[data-theme="dark"] main .op-pg .cards-head .seg-b.on,:root[data-theme="dark"] main .op-pg .cards-head .seg-b[aria-pressed="true"]{background:#263766!important;border-color:#2F91EF!important;color:#F3F3F5!important}
-:root[data-theme="dark"] main .op-pg .pcards{gap:10px}
-:root[data-theme="dark"] main .op-pg .pcard{border:1px solid #4C5263;border-radius:6px;box-shadow:none;padding:8px 12px;gap:6px}
-:root[data-theme="dark"] main .op-pg .pc-sym{font-size:14px;font-weight:600;letter-spacing:0;color:#57AEFB}
-:root[data-theme="dark"] main .op-pg .pc-left,:root[data-theme="dark"] main .op-pg .pc-right{gap:6px}
-:root[data-theme="dark"] main .op-pg .pcard .cl{font-size:12px;font-weight:440;line-height:16px;color:#C3C6D0}
-:root[data-theme="dark"] main .op-pg .pcard .cv{font-size:12px;font-weight:500;line-height:20px;padding:0;margin:0;letter-spacing:0}
-:root[data-theme="dark"] main .op-pg .pcard .cv.big{font-size:20px;font-weight:600;line-height:24px}
-:root[data-theme="dark"] main .op-pg .pcard .cv.mid,:root[data-theme="dark"] main .op-pg .pcard .cv.res{font-size:14px;font-weight:600;line-height:24px}
-:root[data-theme="dark"] main .op-pg .pcard .cv.res{line-height:20px}
-:root[data-theme="dark"] main .op-pg .pc-vals{gap:24px}
-:root[data-theme="dark"] main .op-pg .pc-size{border-top:1px solid #393E4B;padding-top:6px}
-:root[data-theme="dark"] main .op-pg .pc-small{font-size:12px;gap:24px}
-:root[data-theme="dark"] main .op-pg .pc-size .sz{font-size:12px;font-weight:500}
 :root[data-theme="dark"]{--lx:block;--lxh:flex}
 /* the column names stay on top of the list: a stock reached with the keys must not hide behind them */
 :root[data-theme="dark"] .sc-panel .sc-lis{scroll-padding-top:30px}
 :root[data-theme="dark"] .sc-chbtns{flex:0 0 auto;flex-wrap:nowrap}
-:root[data-theme="dark"] main .op-pg .calm{border-radius:6px;padding:8px 12px}
-:root[data-theme="dark"] main .op-pg>.card{border-radius:6px}
-:root[data-theme="dark"] main .op-pg>.card .card-b{padding:12px!important}
