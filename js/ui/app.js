@@ -22,6 +22,7 @@ import * as dashboard from './dashboard.js';
 import * as reports from './reports.js';
 import * as scans from './scans.js';
 import { registerScreens } from './place.js';
+import { themeButton } from './theme.js';
 registerScreens({ dashboard, history, reports });
 
 // own: the screen draws its own page header (redesigned screens); otherwise the shell draws eyebrow + title.
@@ -261,6 +262,7 @@ function draw() {
   const active = document.activeElement; const keep = active?.dataset?.keep;
   const st = ctx.store.state; const route = ROUTES[ctx.route] || ROUTES.open; const menuKey = route.parent || ctx.route;
   const scroll = document.querySelector('.tw.fx')?.scrollTop;
+  route.mod.beforeDraw?.(); // 1.8.22: Scans notes where its list is scrolled before the old screen is cleared
   clear(root);
   const menu = MENU.map(([grp, items]) => [h('div', { class: 'grp' }, grp), items.map(([key, label, later]) => later
     ? h('a', { 'aria-disabled': 'true', title: 'Comes in ' + later.toLowerCase() }, label, h('span', { class: 'later' }, later))
@@ -277,7 +279,7 @@ function draw() {
   const t = todayISO();
   const top = h('header', { class: 'top', 'aria-label': 'Status' },
     ctx.store.canUndo() && !ctx.readOnly ? h('button', { class: 'btn sm', onClick: () => { const l = ctx.store.undoLabel(); ctx.store.undo(); toast('Undone: ' + (l || 'last change')); } }, '↶ Undo ' + ctx.store.undoLabel()) : null,
-    h('span', { class: 'spacer qspace' }, quoteEl()), statusEl, h('span', { class: 'note', style: { whiteSpace: 'nowrap' } }, `Today · ${weekdayName(t).slice(0, 3)} ${dmy(t)}`),
+    h('span', { class: 'spacer qspace' }, quoteEl()), statusEl, themeButton(), h('span', { class: 'note', style: { whiteSpace: 'nowrap' } }, `Today · ${weekdayName(t).slice(0, 3)} ${dmy(t)}`),
     route.own ? null : h('button', { class: 'btn sm', onClick: () => ctx.go('open-trade'), disabled: ctx.readOnly }, '+ Open trade'));
   root.append(h('div', { class: 'app' }, side, h('div', { class: 'main' }, top, bannerEl, body)));
   paintStatus(); drawBanner();

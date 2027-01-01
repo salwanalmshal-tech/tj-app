@@ -14,6 +14,7 @@ import { h, dialog, para, toast, download, dmy, field, closeTopDialog } from './
 import * as D from '../decimal.js';
 import * as C from '../calc.js';
 import * as A from '../actions.js';
+import { isDark } from './theme.js';
 import * as SC from '../scans.js';
 import { STATUS_COLORS } from '../model.js';
 import * as MKT from '../market.js';
@@ -24,6 +25,25 @@ const V = { tab: 'scans', tabs: ['scans', 'compare', 'lists', 'status'], pick: {
 let CTX = null;
 let LAST = { rows: [], focus: null, shown: 0, total: 0, built: [] };
 let FETCHING = false;
+// 1.8.22 (his bug #6, agreed 01-01-2027): the list stays where it is when he moves to another stock, ticks one or sets a status.
+// Every draw makes a new list, so its scroll place is noted before (app.js draw) and put back after. Another scanner, list, day
+// or filter opens as before (at the top, then the selected stock in view).
+const SCROLL = { at: null, key: '', sel: '', moved: false, waiting: false };
+const listBox = () => document.querySelector('.scans .sc-lis, .scans .sc-tw');
+export function beforeDraw() { if (SCROLL.waiting) return; const b = listBox(); SCROLL.at = b ? [b.scrollTop, b.scrollLeft] : null; }
+function keepScroll(st, cur) {
+  const open = V.tab === 'scans' ? curScanner(st) : V.tab === 'compare' ? curCompare(st)?.id : V.tab === 'lists' ? currentList(st)?.id : curStatus(st)?.id;
+  const key = JSON.stringify([V.view, V.tab, open, V.q, V.day, V.part, V.f, [...V.stPick]]); const sel = cur ? cur.key + '|' + cur.r.t : '';
+  if (key !== SCROLL.key) SCROLL.at = null;
+  if (!SCROLL.at || sel !== SCROLL.sel) SCROLL.moved = true;
+  SCROLL.key = key; SCROLL.sel = sel;
+  if (SCROLL.waiting) return; SCROLL.waiting = true;
+  queueMicrotask(() => { // after the draw, before the browser paints: no flicker
+    const b = listBox(); if (b && SCROLL.at) [b.scrollTop, b.scrollLeft] = SCROLL.at;
+    if (SCROLL.moved) document.querySelector('.sc-li.on')?.scrollIntoView({ block: 'nearest' });
+    SCROLL.waiting = false; SCROLL.moved = false;
+  });
+}
 const isTyping = (el) => !!el && (el.closest?.('input, textarea, select, [contenteditable="true"]'));
 const dialogOpen = () => !!document.querySelector('.scrim, .sc-menu');
 const menuHidden = () => { try { return localStorage.getItem('tj-scans-nomenu') === '1'; } catch { return false; } };
@@ -97,12 +117,13 @@ function placeChart() {
   const r = ph.getBoundingClientRect();
   Object.assign(HOST.style, { display: 'block', top: r.top + window.scrollY + 'px', left: r.left + window.scrollX + 'px', width: r.width + 'px', height: r.height + 'px' });
 }
+if (typeof window !== 'undefined') window.addEventListener('tj-theme', () => { const s = HOST_SYM; if (!s) return; HOST_SYM = null; showChart(s); }); // the chart loads again in the new colours
 function showChart(symbol) {
   host(); placeChart(); if (symbol === HOST_SYM) return;
   clearTimeout(SYM_TIMER);
   SYM_TIMER = setTimeout(() => {
     HOST_SYM = symbol; HOST.textContent = '';
-    HOST.append(h('iframe', { src: SC.chartUrl(symbol, location.href), title: 'TradingView chart of ' + symbol, allowtransparency: 'true', allowfullscreen: 'true', style: { width: '100%', height: '100%', border: '0', display: 'block' } }));
+    HOST.append(h('iframe', { src: SC.chartUrl(symbol, location.href, isDark()), title: 'TradingView chart of ' + symbol, allowtransparency: 'true', allowfullscreen: 'true', style: { width: '100%', height: '100%', border: '0', display: 'block' } }));
     HOST.dataset.symbol = symbol;
   }, HOST_SYM ? 300 : 0);
 }
@@ -350,7 +371,8 @@ export function render(ctx) {
   const info = tradeInfo(st);
   const main = V.view === 'table' ? tablePanel(ctx, st, built, cur, info, today) : [chartPanel(ctx, st, cur, info, today), resizer(), panel(ctx, st, built, flat, info, today)];
   if (V.view === 'chart' && cur) setTimeout(() => showChart(cur.r.full && cur.r.full.includes(':') ? cur.r.full : cur.r.t), 0); else setTimeout(placeChart, 0);
-  setTimeout(() => { placeChart(); document.querySelector('.sc-li.on')?.scrollIntoView({ block: 'nearest' }); if (FPOP) fillFilter(ctx); }, 0);
+  keepScroll(st, cur);
+  setTimeout(() => { placeChart(); if (FPOP) fillFilter(ctx); }, 0);
   remember();
   return h('div', { class: 'scans full' }, toolbar(ctx, st),
     h('div', { class: 'sc-body ' + V.view + (V.focus && V.view === 'chart' ? ' focus' : '') }, main));
@@ -381,6 +403,16 @@ function resizer() {
 }
 
 // ---------------------------------------------------------------- the stock panel: tabs, the same head everywhere, the stocks
+// 1.8.23: in dark the list has columns like Finviz's (RS, Change %, Market Cap, Sector). In light they are in the page but hidden (css), so
+// one click on sun / moon needs no new drawing. The names --lx and --lxh exist only in the dark css, so an old css file (bad connection) never shows them.
+const COLS_OF = new WeakMap();
+const listCols = (cols) => { if (!cols) return SC.listCols([]); let c = COLS_OF.get(cols); if (!c) { c = SC.listCols(cols); COLS_OF.set(cols, c); } return c; };
+const LX = { display: 'var(--lx,none)' };
+const listHead = () => h('div', { class: 'sc-lhd', style: { display: 'var(--lxh,none)' }, 'aria-hidden': 'true' }, h('span', { class: 'sc-c1' }, h('span', { class: 'sc-flag' }), 'Ticker'), h('span', { class: 'sc-lrs' }, 'RS'), h('span', { class: 'sc-lch' }, 'Change %'), h('span', { class: 'sc-lmc' }, 'Market Cap'), h('span', { class: 'sc-lse' }, 'Sector'));
+function listCells(r, cols) {
+  const c = listCols(cols); const ch = SC.changeCell(c.ch ? r.vals?.[c.ch] : ''); const se = (c.se && r.vals?.[c.se]) || '–';
+  return [h('span', { class: 'sc-lx sc-lch' + (ch.dir > 0 ? ' up' : ch.dir < 0 ? ' dn' : ''), style: LX }, ch.text), h('span', { class: 'sc-lx sc-lmc', style: LX }, SC.capCell(c.mc ? r.vals?.[c.mc] : '')), h('span', { class: 'sc-lx sc-lse', style: LX }, se)];
+}
 const LOCAL_FOLD = {}; // read-only window: folding works on screen only
 function fold(ctx, key, isFolded) { if (ctx.readOnly) LOCAL_FOLD[key] = isFolded; else ctx.act((d) => A.setScanFold(d, key, isFolded), { label: 'fold', noUndo: true }); ctx.redraw(); }
 function tabsBar(ctx) {
@@ -509,7 +541,7 @@ function panel(ctx, st, built, flat, info, today) {
     else { const pb = (k, label) => (k === 'some' && N < 3) ? null : h('button', { type: 'button', class: (V.part[b0.s.cmp.id] || 'inall') === k ? 'on' : '', 'aria-pressed': String((V.part[b0.s.cmp.id] || 'inall') === k), onClick: () => { V.part[b0.s.cmp.id] = k; ctx.redraw(); } }, label, h('span', { class: 'sc-n' }, SC.quickRows(v, k).filter((r) => !r.rej).length));
       p.append(h('div', { class: 'sc-parts2' }, pb('inall', 'In all'), pb('some', 'In some'), pb('one', 'Only one'))); }
   }
-  const secs = h('div', { class: 'sc-lis sc-secs', role: 'listbox', 'aria-label': 'Stocks' });
+  const secs = h('div', { class: 'sc-lis sc-secs', role: 'listbox', 'aria-label': 'Stocks' }, listHead());
   if (V.tab === 'lists') for (const b of built) secs.append(listBlock(ctx, st, b, info, secs));
   else for (const b of built) secs.append(stockZone(ctx, st, b, info));
   p.append(secs);
@@ -564,13 +596,14 @@ function stockRow(ctx, st, r, s, info, zone) {
   if (s.kind === 'compare' && r.hits && (V.part[s.cmp.id] || 'inall') !== 'inall') { const names = v.runs.filter((_, i) => r.hits[i]).map((y) => y.scanner); inTag = h('span', { class: 'sc-tag in', 'data-tip': 'In ' + names.join(', ') }, names.map((x) => shortIn(v.runs, x)).join(' · ')); }
   const el = h('div', { class: 'sc-li sc-row1' + (on ? ' on' : '') + (r.rej ? ' rej' : ''), role: 'option', 'aria-selected': String(on), 'data-t': r.t,
     onClick: (e) => { if (e.target.closest('input')) return; if (V.selMode) { tick(ctx, r.t); return; } V.sel = { t: r.t, key: s.key }; remember(); ctx.redraw(); } },
-    V.selMode ? h('input', { type: 'checkbox', class: 'sc-ck', 'aria-label': 'Tick ' + r.t, checked: V.ticked.has(r.t), onClick: (e) => e.stopPropagation(), onChange: () => tick(ctx, r.t) }) : null,
+    h('span', { class: 'sc-c1' }, V.selMode ? h('input', { type: 'checkbox', class: 'sc-ck', 'aria-label': 'Tick ' + r.t, checked: V.ticked.has(r.t), onClick: (e) => e.stopPropagation(), onChange: () => tick(ctx, r.t) }) : null,
     h('span', { class: 'sc-flag c-' + (ss ? ss.color : 'none'), 'data-tip': ss ? 'Status: ' + ss.name : null }),
     h('b', { class: 'sc-tkr' }, r.t), inTag,
     r.isNew ? h('span', { class: 'sc-tag new', 'data-tip': 'New in this scan' }, 'New') : null, r.isDropped ? h('span', { class: 'sc-tag drop', 'data-tip': 'Left since the scan before' }, 'Dropped') : null,
     x?.open ? h('span', { class: 'sc-tag open', 'data-tip': 'You hold this stock now' }, '●') : null,
-    r.earnings && r.earnings.days >= 0 && r.earnings.days <= 7 ? h('span', { class: 'sc-tag earn', 'data-tip': `Earnings in ${r.earnings.days} days (${dmy(r.earnings.iso)})` }, `E ${r.earnings.days}d`) : null,
+    r.earnings && r.earnings.days >= 0 && r.earnings.days <= 7 ? h('span', { class: 'sc-tag earn', 'data-tip': `Earnings in ${r.earnings.days} days (${dmy(r.earnings.iso)})` }, `E ${r.earnings.days}d`) : null),
     h('span', { class: 'sc-sp' }),
+    ...listCells(r, v.cols),
     ss && s.kind !== 'status' ? h('span', { class: 'sc-stw c-' + ss.color }, ss.name) : null,
     h('span', { class: 'sc-lirs' + (r.rs !== null && r.rs >= 80 ? ' sc-strong' : ''), 'data-tip': rsDashTip(r) || 'RS: strength vs the market (1–99)' }, r.rs ?? '–'),
     h('button', { type: 'button', class: 'sc-dd', 'aria-haspopup': 'menu', 'aria-label': `Status and lists of ${r.t}`, 'data-tip': 'Status and lists', disabled: ctx.readOnly, onClick: (e) => { e.stopPropagation(); V.sel = { t: r.t, key: s.key }; stockMenu(ctx, [r], e.currentTarget, s); } }, '▼'));

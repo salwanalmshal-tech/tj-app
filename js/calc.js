@@ -332,13 +332,13 @@ export function stopMovesDown(entries) {
 export const VERDICTS = {
   win: { key: 'verdictWin', title: 'Average winner', sub: 'How big your average win is, in R (risk)', unit: 'R',
     names: ['Very weak', 'Weak', 'Acceptable', 'Good', 'Very good', 'Excellent'], tones: ['bad', 'bad', 'ok', 'good', 'good', 'good'],
-    colors: ['#AC4C45', '#E3A49B', '#E8C98F', '#8CC2A8', '#28765A', '#1C5641'], incl: [false, false, false, false, false] },
+    colors: ['var(--x-ac4c45-j,#AC4C45)', 'var(--x-e3a49b-j,#E3A49B)', 'var(--x-e8c98f-j,#E8C98F)', 'var(--x-8cc2a8-j,#8CC2A8)', 'var(--x-28765a-j,#28765A)', 'var(--x-1c5641-j,#1C5641)'], incl: [false, false, false, false, false] },
   loss: { key: 'verdictLoss', title: 'Average loser (size)', sub: 'How big your average loss is, in R (risk), without the minus sign', unit: 'R',
     names: ['Excellent', 'Good', 'Acceptable', 'Weak', 'Bad', 'Very bad'], tones: ['good', 'good', 'ok', 'bad', 'bad', 'bad'],
-    colors: ['#1C5641', '#28765A', '#E8C98F', '#E3A49B', '#C66A60', '#AC4C45'], incl: [false, false, true, true, true] },
+    colors: ['var(--x-1c5641-j,#1C5641)', 'var(--x-28765a-j,#28765A)', 'var(--x-e8c98f-j,#E8C98F)', 'var(--x-e3a49b-j,#E3A49B)', 'var(--x-c66a60-j,#C66A60)', 'var(--x-ac4c45-j,#AC4C45)'], incl: [false, false, true, true, true] },
   ratio: { key: 'verdictRatio', title: 'Winner ÷ loser', sub: 'Average win divided by average loss', unit: '',
     names: ['Very bad', 'Weak', 'Acceptable', 'Good', 'Very good', 'Excellent'], tones: ['bad', 'bad', 'ok', 'good', 'good', 'good'],
-    colors: ['#AC4C45', '#E3A49B', '#E8C98F', '#8CC2A8', '#28765A', '#1C5641'], incl: [false, false, false, false, false] },
+    colors: ['var(--x-ac4c45-j,#AC4C45)', 'var(--x-e3a49b-j,#E3A49B)', 'var(--x-e8c98f-j,#E8C98F)', 'var(--x-8cc2a8-j,#8CC2A8)', 'var(--x-28765a-j,#28765A)', 'var(--x-1c5641-j,#1C5641)'], incl: [false, false, false, false, false] },
 };
 // x = the average as a plain number (win R, loss size in R, or the ratio); limits = 5 numbers, each higher than the one before.
 // Returns the zone (0..5) and where the knob sits on a 6-zone scale (0..100), or null when there is no value.

@@ -20,7 +20,7 @@ function s(tag, attrs, ...kids) {
   for (const c of kids.flat(Infinity)) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return el;
 }
-const SERIES = ['#326B9E', '#28765A', '#9B6B23', '#6B4FA0', '#AC4C45', '#3D8C9E'];
+const SERIES = ['var(--x-326b9e-j,#326B9E)', 'var(--x-28765a-j,#28765A)', 'var(--x-9b6b23-j,#9B6B23)', 'var(--x-6b4fa0-j,#6B4FA0)', 'var(--x-ac4c45-j,#AC4C45)', 'var(--x-3d8c9e-j,#3D8C9E)'];
 
 // ---------------------------------------------------------------- chart + table of one report
 function chartEl(run, rep, compact) {
@@ -35,13 +35,13 @@ function chartEl(run, rep, compact) {
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'r-chart', role: 'img', 'aria-label': `${rep.name}: ${MEASURE_NAMES[m]}` });
   for (const v of [hi, (hi + lo) / 2, lo]) { svg.append(s('line', { x1: L, x2: W - Rr, y1: y(v), y2: y(v), class: 'r-gl' }), s('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'r-ax' }, measureText(m, v))); }
   svg.append(s('line', { x1: L, x2: W - Rr, y1: zero, y2: zero, class: 'r-zero' }));
-  const col = (v, i) => (series ? SERIES[i % SERIES.length] : ['trades', 'wins', 'losses', 'sales', 'winRate', 'be', 'days', 'ratio'].includes(m) ? '#326B9E' : v >= 0 ? '#28765A' : '#AC4C45');
+  const col = (v, i) => (series ? SERIES[i % SERIES.length] : ['trades', 'wins', 'losses', 'sales', 'winRate', 'be', 'days', 'ratio'].includes(m) ? 'var(--x-326b9e-j,#326B9E)' : v >= 0 ? 'var(--x-28765a-j,#28765A)' : 'var(--x-ac4c45-j,#AC4C45)');
   const showVal = !compact && !series && n <= 14;
   if (rep.chart === 'line') {
     const lines = series ? series.map((sr) => run.rows.map((r, i) => [i, cell(r, sr.key)])) : [run.rows.map((r, i) => [i, cell(r)])];
     lines.forEach((pts, si) => { const ok = pts.filter(([, v]) => v !== null);
-      if (ok.length > 1) svg.append(s('polyline', { points: ok.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' '), class: 'r-line', stroke: series ? SERIES[si % SERIES.length] : '#326B9E' }));
-      for (const [i, v] of ok) { svg.append(s('circle', { cx: x(i), cy: y(v), r: 4.5, class: 'r-dot', stroke: series ? SERIES[si % SERIES.length] : '#326B9E' }));
+      if (ok.length > 1) svg.append(s('polyline', { points: ok.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' '), class: 'r-line', stroke: series ? SERIES[si % SERIES.length] : 'var(--x-326b9e-j,#326B9E)' }));
+      for (const [i, v] of ok) { svg.append(s('circle', { cx: x(i), cy: y(v), r: 4.5, class: 'r-dot', stroke: series ? SERIES[si % SERIES.length] : 'var(--x-326b9e-j,#326B9E)' }));
         if (showVal) svg.append(s('text', { x: x(i), y: y(v) - 10, 'text-anchor': 'middle', class: 'r-val' }, measureText(m, v))); } });
     if (m === 'winRate' && !series && run.total.be !== undefined) { /* break-even line only when that measure is ticked too */ }
   } else {

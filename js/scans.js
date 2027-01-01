@@ -387,10 +387,32 @@ export const quickShown = (v, q) => (q === 'inall' ? v.kind === 'compare' : q ==
 export const CHART_STUDIES = [{ id: 'MAExp@tv-basicstudies', inputs: { length: 10 } }, { id: 'MASimple@tv-basicstudies', inputs: { length: 20 } }];
 // 1.8.7: colour settings removed again: the embedded chart dropped both lines when they were set (his screen 22-11-2026).
 // 1.8.15 (his choice 25-11-2026): opens with OHLC bars (style 0, green/red by default) instead of candles (style 1). No colours: tested again 25-11-2026.
-export function chartUrl(symbol, pageUri = '') {
-  const cfg = { autosize: true, symbol, interval: 'D', timezone: 'exchange', theme: 'light', style: '0', locale: 'en', withdateranges: true, hide_side_toolbar: false, allow_symbol_change: false, save_image: false, calendar: false,
-    studies: CHART_STUDIES, support_host: 'https://www.tradingview.com', 'utm_source': pageUri.replace(/^https?:\/\//, '').split('/')[0], 'utm_medium': 'widget', 'utm_campaign': 'advanced-chart', 'page-uri': pageUri.replace(/^https?:\/\//, '') };
+// 1.8.23 dark mode: the widget's own dark theme, Finviz's background, MA 20 white and EMA 10 green, bars blue / red as in his Finviz
+// (his choice 01-01-2027; if the chart ever loses a line because of DARK_BARS, take that one line out: the bars are then green / red).
+// Never use studies_overrides: in the address it makes TradingView ignore every setting. The light chart is exactly as before.
+const DARK_STUDIES = [CHART_STUDIES[0], { ...CHART_STUDIES[1], overrides: { 'plot.color': '#FFFFFF' } }];
+const DARK_BARS = { 'mainSeriesProperties.barStyle.upColor': '#5B98FC', 'mainSeriesProperties.barStyle.downColor': '#FC5A5F' };
+export function chartUrl(symbol, pageUri = '', dark = false) {
+  const cfg = { autosize: true, symbol, interval: 'D', timezone: 'exchange', theme: dark ? 'dark' : 'light', style: '0', locale: 'en', withdateranges: true, hide_side_toolbar: false, allow_symbol_change: false, save_image: false, calendar: false,
+    studies: dark ? DARK_STUDIES : CHART_STUDIES, ...(dark ? { backgroundColor: '#22262F', overrides: DARK_BARS } : {}), support_host: 'https://www.tradingview.com', 'utm_source': pageUri.replace(/^https?:\/\//, '').split('/')[0], 'utm_medium': 'widget', 'utm_campaign': 'advanced-chart', 'page-uri': pageUri.replace(/^https?:\/\//, '') };
   return 'https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#' + encodeURIComponent(JSON.stringify(cfg));
+}
+// ---------- 1.8.23: Change %, Market Cap and Sector in the stock list (dark look) ----------
+// the scanner columns with these three, whatever the scanner calls them (Finviz: Change, Market Cap, Sector)
+export const LIST_COLS = { ch: /^(change|change %|chg\s*%|chg)$/i, mc: /^(market cap(italization)?|mkt\.? cap)\.?$/i, se: /^sector$/i };
+export function listCols(cols) { const out = {}; for (const [k, re] of Object.entries(LIST_COLS)) out[k] = (cols || []).find((c) => re.test(String(c).trim())) || null; return out; }
+// '-3.04%' → { text: '-3.04%', dir: -1 }; no number → '–'
+export function changeCell(v) {
+  const m = String(v ?? '').replace(/\u2212/g, '-').replace(/\s/g, '').match(/^([-+]?\d*[.,]?\d+)%?$/); const n = m ? Number(m[1].replace(',', '.')) : NaN;
+  if (!Number.isFinite(n)) return { text: '–', dir: 0 }; const dir = Math.sign(Number(n.toFixed(2))) || 0;
+  return { text: (dir > 0 ? '+' : '') + (dir === 0 ? 0 : n).toFixed(2) + '%', dir };
+}
+// Finviz's export gives millions (1229384.34 = 1.23 trillion); other tools give dollars or '1.53B'. Shown as Finviz does: 51.34B, 492.32M
+export function capCell(v) {
+  const s = String(v ?? '').trim(); const u = s.match(/^\$?([\d.]+)\s*([KMBT])\b/i); let n = null;
+  if (u) n = Number(u[1]) * { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[u[2].toUpperCase()]; else if (/^\$?[\d,]*\.?\d+$/.test(s)) { const x = Number(s.replace(/[$,]/g, '')); n = x >= 1e8 ? x : x * 1e6; }
+  if (!Number.isFinite(n) || n === null || n <= 0) return '–';
+  return n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : (n / 1e6).toFixed(2) + 'M';
 }
 export const KEY_DEFAULT = [/^adr/i, /sector/i, /earning/i, /float\s*%|float %/i, /^price$/i, /^chg\s*%|change %/i];
 

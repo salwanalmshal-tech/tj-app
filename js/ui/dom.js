@@ -63,7 +63,7 @@ export function dialog({ title, body, ok = 'OK', cancel = 'Cancel', danger = fal
     okBtn = h('button', { class: 'btn ' + (danger && !info ? 'dng' : 'pri'), onClick: doOk, disabled: !!confirmWord }, ok);
     const cancelBtn = info ? null : h('button', { class: 'btn', onClick: () => close(false) }, cancel);
     const box = h('div', { class: 'dlg' + (wide ? ' wide' : '') + (cls ? ' ' + cls : ''), role: danger ? 'alertdialog' : 'dialog', 'aria-modal': 'true', 'aria-label': title, style: danger ? { border: '2px solid var(--neg)' } : null },
-      h('h2', { style: danger ? { color: 'var(--neg)' } : null }, title),
+      h('h2', { style: danger ? { color: 'var(--neg-t)' } : null }, title),
       // 1.7.2 fix: a pop-up taller than the screen scrolls inside; the title and the buttons always stay in view
       h('div', { class: 'dlg-body' }, body,
         confirmWord ? h('label', { class: 'fld', style: { marginTop: '10px' } }, 'Type ' + confirmWord + ' to confirm', word) : null,

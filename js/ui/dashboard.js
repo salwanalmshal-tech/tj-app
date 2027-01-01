@@ -46,7 +46,7 @@ export function exposureMini(st, redraw) {
     .sort((a, b) => num(b.pct ?? 0n) - num(a.pct ?? 0n));
   const R = 24, C2 = 2 * Math.PI * R; let at = 0;
   const ring = s('svg', { viewBox: '0 0 60 60', role: 'img', 'aria-label': `${D.fmt(ex.totalPct ?? 0n, 1)} percent in market`, style: { width: '60px', height: '60px', transform: 'rotate(-90deg)', flex: '0 0 auto' } },
-    s('circle', { cx: 30, cy: 30, r: R, fill: 'none', stroke: '#E6EBF1', 'stroke-width': 7 }),
+    s('circle', { cx: 30, cy: 30, r: R, fill: 'none', stroke: 'var(--x-e6ebf1-j,#E6EBF1)', 'stroke-width': 7 }),
     ex.sectors.map((x) => { const part = Math.max(0, num(x.pct ?? 0n)) / 100; const el = s('circle', { cx: 30, cy: 30, r: R, fill: 'none', stroke: secColor.get(x.key), 'stroke-width': 7, 'stroke-dasharray': `${part * C2} ${C2}`, 'stroke-dashoffset': String(-at * C2) }); at += part; return el; }));
   const mid = h('span', { class: 'xm-mid' }, D.fmt(ex.totalPct ?? 0n, 1) + '%');
   const sw = (k, label) => h('button', { class: 'xm-sw', 'aria-pressed': String(MINI.by === k), onClick: (e) => { e.stopPropagation(); MINI.by = k; redraw(); } }, label);
@@ -145,7 +145,7 @@ const CARD = {
     for (const t of C.openTrades(st)) { const v = C.lineValues(t); if (v.lossIfStop === null) continue; const sym = st.stocks.find((x) => x.id === t.stockId)?.symbol ?? '?'; by.set(sym, (by.get(sym) ?? 0n) + v.lossIfStop); }
     const parts = [...by.entries()].filter(([, v]) => v < 0n).sort((a, b) => num(a[1]) - num(b[1]));
     const tot = parts.reduce((a, [, v]) => a + num(v), 0);
-    const shades = ['var(--neg)', '#C66A60', '#E3A49B', '#EFC6C0'];
+    const shades = ['var(--neg)', 'var(--x-c66a60-j,#C66A60)', 'var(--x-e3a49b-j,#E3A49B)', 'var(--x-efc6c0-j,#EFC6C0)'];
     return h('div', { class: 'd-card risk' },
       head(grip, 'Loss if all stops hit', 'What you lose from today\'s prices if every open trade sells at its Current stop, next to your whole account. Trades without a stop are not counted.'),
       h('span', { class: 'v neg' }, susd(L.loss)),
@@ -184,7 +184,7 @@ const CARD = {
       h('span', { class: 'v ' + tone(v) }, susd(v)),
       h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(12,minmax(0,1fr))', gap: '3px' }, 'aria-label': `${green} of ${done} months green` }, ms.map((m, i) =>
         h('span', { title: monName(m.month, true) + (m.has ? ': ' + susd(m.net) : ''), style: { height: '14px', borderRadius: '3px', boxSizing: 'border-box',
-          background: m.has ? (m.net > 0n ? (m.month === nowK ? '#8CC2A8' : 'var(--pos)') : m.net < 0n ? 'var(--neg)' : 'var(--faint)') : m.month > nowK ? 'transparent' : '#EEF2F6',
+          background: m.has ? (m.net > 0n ? (m.month === nowK ? 'var(--x-8cc2a8-j,#8CC2A8)' : 'var(--pos)') : m.net < 0n ? 'var(--neg)' : 'var(--faint)') : m.month > nowK ? 'transparent' : 'var(--x-eef2f6-j,#EEF2F6)',
           border: m.month > nowK ? '1.5px dashed var(--field)' : 'none', animation: m.has ? `d-grow .9s ${i * 0.05}s cubic-bezier(.2,.8,.2,1) both` : 'none' } }))),
       h('span', { class: 'q' }, `${spct(p)} of capital on ${late ? dmy(st.capital.start.date) + ' (start)' : '1 Jan'} · ${green} of ${done} month${done === 1 ? '' : 's'} green`));
   },
@@ -200,7 +200,7 @@ const CARD = {
       head(grip, 'In market / Cash', 'How much of your account is in open trades at the last price (buy price when there is no last price). Cash = the rest.'),
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '14px' } },
         s('svg', { viewBox: '0 0 64 64', role: 'img', 'aria-label': `${Math.round(p)} percent in market`, style: { width: '64px', height: '64px', transform: 'rotate(-90deg)', flex: '0 0 auto' } },
-          s('circle', { cx: 32, cy: 32, r: 26, fill: 'none', stroke: '#E6EBF1', 'stroke-width': 8 }),
+          s('circle', { cx: 32, cy: 32, r: 26, fill: 'none', stroke: 'var(--x-e6ebf1-j,#E6EBF1)', 'stroke-width': 8 }),
           p > 0 ? s('circle', { class: 'd-ring', cx: 32, cy: 32, r: 26, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-dasharray': `${(p / 100) * C2} ${C2}` }) : null),
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } }, h('span', { style: { fontSize: '22px', fontWeight: '800', letterSpacing: '-.02em' } }, D.fmt(D.d(String(p.toFixed(2))), 1) + ' %'),
           h('span', { class: 'q' }, `in market · ${D.fmt(D.d(String((100 - p).toFixed(2))), 1)} % cash`))));
@@ -218,7 +218,7 @@ function spark(vals, color, label, o = {}) {
   const last = xy(vals.at(-1), vals.length - 1, vals.length);
   return s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label, style: { width: o.w ? W + 'px' : '46%', height: o.w ? H + 'px' : 'auto', alignSelf: 'center', overflow: 'visible', flex: '0 0 auto' } },
     o.area === false ? null : s('polygon', { points: `0,${H} ${line(vals)} ${W},${H}`, fill: 'var(--infobg)' }),
-    o.base ? s('polyline', { points: line(o.base), fill: 'none', stroke: '#AEB8C4', 'stroke-dasharray': '3 3' }) : null,
+    o.base ? s('polyline', { points: line(o.base), fill: 'none', stroke: 'var(--x-aeb8c4-j,#AEB8C4)', 'stroke-dasharray': '3 3' }) : null,
     s('polyline', { class: 'd-draw', points: line(vals), fill: 'none', stroke: color, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }),
     o.w ? null : s('circle', { cx: last[0], cy: last[1], r: 4, fill: color }));
 }
@@ -265,7 +265,7 @@ const BLOCK = {
     const secColor = new Map(ex.sectors.map((x, i) => [x.key, COLORS[i % COLORS.length]]));
     const R = 78, CIRC = 2 * Math.PI * R; let off = 0;
     const ring = s('svg', { viewBox: '0 0 200 200', role: 'img', 'aria-label': `${D.fmt(ex.totalPct ?? 0n, 1)} percent of the account in the market`, style: { width: '200px', height: '200px', transform: 'rotate(-90deg)' } },
-      s('circle', { cx: 100, cy: 100, r: R, fill: 'none', stroke: '#EEF2F6', 'stroke-width': 20 }),
+      s('circle', { cx: 100, cy: 100, r: R, fill: 'none', stroke: 'var(--x-eef2f6-j,#EEF2F6)', 'stroke-width': 20 }),
       ex.sectors.map((x) => { const len = Math.max(0, (num(x.pct) / 100) * CIRC - 2); const on = !picked || (sel ? sel.sector : selSec.key) === x.key;
         const c = s('circle', { class: 'd-ring', cx: 100, cy: 100, r: R, fill: 'none', stroke: secColor.get(x.key), 'stroke-width': picked && on ? 26 : 20, 'stroke-dasharray': `${len} ${CIRC}`, 'stroke-dashoffset': -off, opacity: on ? 1 : 0.25 });
         off += (num(x.pct) / 100) * CIRC; return c; }));
@@ -310,7 +310,7 @@ const BLOCK = {
     const green = shown.filter((m) => m.net > 0n).length;
     b.append(h('div', { style: { padding: '2px 18px 6px', display: 'flex', alignItems: 'baseline', gap: '14px', flexWrap: 'wrap' } },
       h('span', { class: tone(tot), style: { fontSize: '34px', fontWeight: '800', letterSpacing: '-.03em' } }, susd(tot)),
-      h('span', { style: { fontSize: '13px', color: '#3C4B60' } }, h('b', { class: tone(tot) }, cap0 > 0n ? spct(D.pct(tot, cap0)) : '–'), ` of capital on ${late ? dmy(st.capital.start.date) + ' (start)' : dmy(V.from)} · `, h('b', null, `${green} of ${shown.length}`), ' months green · by sale date')));
+      h('span', { style: { fontSize: '13px', color: 'var(--x-3c4b60-j,#3C4B60)' } }, h('b', { class: tone(tot) }, cap0 > 0n ? spct(D.pct(tot, cap0)) : '–'), ` of capital on ${late ? dmy(st.capital.start.date) + ' (start)' : dmy(V.from)} · `, h('b', null, `${green} of ${shown.length}`), ' months green · by sale date')));
     if (!ms.length) return b;
     // 1.7.3 (his choice A): no month selected = the whole period; a month stays selected only while it has trades
     if (V.sel && !ms.some((m) => m.month === V.sel && m.has)) V.sel = null;
@@ -322,7 +322,7 @@ const BLOCK = {
         h('span', { class: tone(m.net), style: { height: '16px', fontSize: '11.5px', fontWeight: '700' } }, m.has ? (m.net < 0n ? '−' : '+') + Math.round(Math.abs(num(m.net))) : ''),
         h('span', { class: 'd-cap' + (future ? ' future' : !m.has ? ' none' : '') }, h('span', { class: 'd-zero' }),
           m.has ? h('span', { class: 'd-bar ' + (m.net < 0n ? 'dn' : 'up'), style: { height: hgt + 'px', animationDelay: (i * 0.06).toFixed(2) + 's', opacity: m.month === nowK ? '.7' : '1' } }) : null),
-        h('span', { style: { display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: '600', color: m.month === V.sel ? 'var(--accent)' : m.has ? '#3C4B60' : '#B4BECB' } }, monName(m.month) + (n > 12 && m.month.endsWith('-01') ? ' ' + m.month.slice(2, 4) : ''), m.month === nowK ? h('span', { class: 'd-live', 'aria-hidden': 'true' }) : null),
+        h('span', { style: { display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: '600', color: m.month === V.sel ? 'var(--accent-t)' : m.has ? 'var(--x-3c4b60-j,#3C4B60)' : 'var(--x-b4becb-j,#B4BECB)' } }, monName(m.month) + (n > 12 && m.month.endsWith('-01') ? ' ' + m.month.slice(2, 4) : ''), m.month === nowK ? h('span', { class: 'd-live', 'aria-hidden': 'true' }) : null),
         h('span', { style: { fontSize: '10.5px', color: 'var(--faint)', height: '14px' } }, future ? 'coming' : !m.has ? 'no trades' : m.month === nowK ? 'so far' : ''));
     }));
     // running total, drawn over the capsules (same zero line: 110 px from the top of a capsule)
@@ -353,7 +353,7 @@ const BLOCK = {
           h('span', { style: { fontSize: '22px', fontWeight: '800', letterSpacing: '-.02em' } }, m.all ? 'All months' : monName(m.month, true)), h('span', { class: 'd-q' }, m.all ? `${dmy(V.from)} – ${dmy(V.to)}` : m.month === nowK ? 'month in progress' : 'closed month')),
         h('div', { class: 'd-stat' }, h('span', { class: 'eyebrow' }, 'Result'), h('b', { class: tone(m.net) }, susd(m.net)), h('span', { class: 'd-q' }, m.all ? `${spct(m.pct)} of capital on ${late ? dmy(st.capital.start.date) : dmy(V.from)}` : `${spct(m.pct)} of capital on the 1st`)),
         h('div', { class: 'd-stat' }, h('span', { class: 'eyebrow' }, 'Trades closed'), h('b', null, String(m.closed)),
-          h('span', { style: { display: 'flex', height: '6px', borderRadius: '3px', overflow: 'hidden', background: '#E6EBF1', marginTop: '4px' } }, h('span', { style: { width: wp + '%', background: 'var(--pos)' } }), h('span', { style: { width: lp + '%', background: 'var(--neg)' } })),
+          h('span', { style: { display: 'flex', height: '6px', borderRadius: '3px', overflow: 'hidden', background: 'var(--x-e6ebf1-j,#E6EBF1)', marginTop: '4px' } }, h('span', { style: { width: wp + '%', background: 'var(--pos)' } }), h('span', { style: { width: lp + '%', background: 'var(--neg)' } })),
           h('span', { class: 'd-q' }, `${m.won} won · ${m.lost} lost` + (m.zero ? ` · ${m.zero} at 0` : ''))),
         h('div', { class: 'd-stat' }, h('span', { class: 'eyebrow' }, 'Best trade'), h('b', { class: m.best ? tone(m.best.net) : '' }, m.best ? susd(m.best.net) : '–'), h('span', { class: 'd-q' }, m.best ? m.best.sym : 'no trade closed')),
         h('div', { class: 'd-stat' }, h('span', { class: 'eyebrow' }, m.all ? 'Total for the period' : 'Total after this month'), h('b', { class: tone(m.run) }, susd(m.run)), h('span', { class: 'd-q' }, 'running total'))));
@@ -384,7 +384,7 @@ const BLOCK = {
     if (P.at(-1)[0] < Rr - 1) { P.push([Rr, P.at(-1)[1]]); day.push({ ...day.at(-1), date: today, kind: 'today' }); }
     const id = 'capfill' + Math.random().toString(36).slice(2, 7);
     const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Capital from ${usd(pts[0].capital)} to ${usd(pts.at(-1).capital)}`, style: { position: 'absolute', inset: '0', width: '100%', height: '100%', overflow: 'visible' } },
-      s('defs', null, s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0, 'stop-color': '#326B9E', 'stop-opacity': '.22' }), s('stop', { offset: 1, 'stop-color': '#326B9E', 'stop-opacity': 0 }))));
+      s('defs', null, s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0, 'stop-color': 'var(--x-326b9e-j,#326B9E)', 'stop-opacity': '.22' }), s('stop', { offset: 1, 'stop-color': 'var(--x-326b9e-j,#326B9E)', 'stop-opacity': 0 }))));
     if (cv.drop && D.toNumber(cv.drop.pct) <= -0.5) { // show the deepest drop when it is at least 0,5 %
       const rec = pts.find((p) => p.date > cv.drop.to.date && p.capital >= cv.drop.from.capital);
       const x1 = X(cv.drop.from.date), x2 = rec ? X(rec.date) : Rr;
@@ -438,7 +438,7 @@ const BLOCK = {
       const w = (Math.abs(num(g.net)) / max) * 100;
       return h('button', { class: 'd-row d-setrow' + (V.su === i ? ' on' : ''), style: { gridTemplateColumns: cols, gap: '0' }, 'aria-pressed': String(V.su === i), onClick: () => { V.su = i; ctx.redraw(); } },
         h('span', { style: { display: 'flex', flexDirection: 'column', minWidth: '0', paddingRight: '8px' } }, h('b', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, g.name), h('span', { class: 'd-q' }, `${g.n} trade${g.n === 1 ? '' : 's'}`)),
-        h('span', { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', height: '22px', borderRight: '1.5px solid #AEB8C4' } },
+        h('span', { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', height: '22px', borderRight: '1.5px solid var(--x-aeb8c4-j,#AEB8C4)' } },
           g.net < 0n ? h('span', { class: 'd-fill r', style: { width: w + '%', height: '14px', background: 'var(--neg)', borderRadius: '7px 0 0 7px', boxShadow: '0 4px 12px rgba(172,76,69,.25)', animationDelay: i * 0.08 + 's' } }) : null),
         h('span', { style: { display: 'flex', alignItems: 'center', height: '22px' } },
           g.net > 0n ? h('span', { class: 'd-fill', style: { width: w + '%', height: '14px', background: 'var(--pos)', borderRadius: '0 7px 7px 0', boxShadow: '0 4px 12px rgba(40,118,90,.25)', animationDelay: i * 0.08 + 's' } }) : null),
